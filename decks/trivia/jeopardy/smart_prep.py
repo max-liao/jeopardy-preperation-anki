@@ -17,7 +17,7 @@ Usage:
   python -m decks.trivia.jeopardy.smart_prep SOURCE.colpkg OUTPUT.apkg
       [--taxonomy category_taxonomy.json] [--analysis-only]
       [--evidence-report moves.tsv] [--card-report cards.tsv]
-      [--deck-name "Jeopardy Smart Prep"]
+      [--card-labels card_subject_labels.json] [--deck-name "Jeopardy Smart Prep"]
 """
 
 import argparse
@@ -40,13 +40,19 @@ from decks.trivia.jeopardy.consolidate_taxonomy import (
     MANUAL_OVERRIDES,
     NO_CARD_SUBJECTS,
 )
-from decks.trivia.jeopardy.jeopardy_card_helpers import label_cards
+from decks.trivia.jeopardy.jeopardy_card_helpers import (
+    apply_reader_labels,
+    card_secondary_subjects,
+    label_cards,
+)
 from decks.trivia.jeopardy.jeopardy_consts import (
     BADGE_STYLE_BLOCK,
     BADGE_STYLE_MARKER,
     CARD_AGE_DEFAULT,
     CARD_AGE_WEIGHTS,
+    CARD_LABELS_PATH_DEFAULT,
     CARD_REPORT_COLUMNS,
+    CARD_SUBJECT_EARNS_CREDIT,
     ERA_MODERN_START,
     ERA_RECENT_START,
     EVIDENCE_REPORT_COLUMNS,
@@ -81,6 +87,7 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     SUBCATEGORY_UNCLASSIFIED,
     SUBJECT_OTHER,
     SUBJECT_BADGE_CLASS,
+    SUBJECTS,
     TAXONOMY_PATH_DEFAULT,
     THEME_WINDOW_YEARS,
     TIER_BADGE_CLASS,
@@ -118,6 +125,7 @@ from decks.trivia.jeopardy.jeopardy_types import (
     CardSubject,
     CardText,
     EvidenceReclassification,
+    ReaderLabel,
 )
 
 logging.basicConfig(
@@ -285,6 +293,35 @@ def load_taxonomy(path: Path) -> dict[str, tuple[str, str, str]]:
     return out
 
 
+def load_card_labels(path: Path) -> dict[int, ReaderLabel]:
+    """Load the readers' per-card verdicts: {note id: (subject, second subject)}.
+
+    Args:
+        path: Path to card_subject_labels.json (written by card_reader.py)
+
+    Returns:
+        note id -> the reader's label. Empty if the file is absent, so a checkout
+        without the table scores exactly as before.
+
+    Raises:
+        ValueError: If an entry names a subject outside SUBJECTS
+    """
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        raw: dict[str, list[str]] = json.load(f)
+    labels: dict[int, ReaderLabel] = {}
+    for note_id, (subject, secondary) in raw.items():
+        if subject not in SUBJECTS or (secondary and secondary not in SUBJECTS):
+            raise ValueError(
+                f"{path.name}: note {note_id} names an unknown subject "
+                f"({subject!r}, {secondary!r})"
+            )
+        labels[int(note_id)] = ReaderLabel(subject, secondary)
+    logger.info(f"Loaded {len(labels):,} reader labels from {path.name}")
+    return labels
+
+
 def read_cards(conn: sqlite3.Connection) -> list[CardText]:
     """Read every Jeopardy note's category, clue and normalized answer.
 
@@ -419,10 +456,11 @@ def label_cards_by_evidence(
     """Give each card of a subject-less category the subject of its own evidence.
 
     Runs after the category rules, on the refined taxonomy, so the categories they
-    moved vote and teach the clue model. Only a card's badge, theme text and
-    subject tag change: scoring still sees its category's subject. Categories
-    pinned as "Other" in MANUAL_OVERRIDES (the grab-bags) are labeled too;
-    NO_CARD_SUBJECTS opts a category out.
+    moved vote and teach the clue model. A card's badge, theme text and subject tag
+    change, and so does its subject credit when CARD_SUBJECT_EARNS_CREDIT is set
+    (see `compute_scores`); its sub-category never does. Categories pinned as
+    "Other" in MANUAL_OVERRIDES (the grab-bags) are labeled too; NO_CARD_SUBJECTS
+    opts a category out.
 
     Args:
         cards: every Jeopardy card in the deck
@@ -447,17 +485,22 @@ def label_cards_by_evidence(
 
 
 def read_note_meta(
-    conn: sqlite3.Connection, taxonomy: dict[str, tuple[str, str, str]]
+    conn: sqlite3.Connection,
+    taxonomy: dict[str, tuple[str, str, str]],
+    card_subjects: Mapping[int, str] | None = None,
 ) -> dict[int, NoteMeta]:
     """Read every Jeopardy note and derive its scoring metadata.
 
     Args:
         conn: SQLite connection
         taxonomy: category -> (subject, sub_category, secondary_subject) map
+        card_subjects: note id -> the subject a card is scored under instead of its
+            category's (subject credit; the sub-category stays the category's)
 
     Returns:
         note_id -> NoteMeta
     """
+    own_subjects = card_subjects or {}
     cursor = conn.cursor()
     cursor.execute("SELECT id, flds FROM notes WHERE mid = ?", (JEOPARDY_NOTETYPE_ID,))
     meta: dict[int, NoteMeta] = {}
@@ -471,6 +514,7 @@ def read_note_meta(
         subject, subcat_label, secondary_subject = taxonomy.get(
             category, (SUBJECT_OTHER, _DEFAULT_SUBCAT, "")
         )
+        subject = own_subjects.get(note_id, subject)
         answer_key = normalize_answer(answer)
         subcat_key = subcat_label.casefold()
         stake_mult = compute_stake_multiplier(
@@ -795,12 +839,18 @@ def build_frequency_details(
     recent_subject_counts: dict[str, int],
     start_year: int,
     latest_year: int,
+    secondary: str = "",
 ) -> str:
-    """Render the recent subject count shown on the back of each card."""
+    """Render the recent subject count shown on the back of each card.
+
+    `secondary` is a second subject a reader named for the card; it is shown beside
+    the theme but never counted.
+    """
     appeared = recent_subject_counts.get(subject, 0)
+    theme = f"{subject} (also {secondary})" if secondary else subject
     return (
         '<div class="fq-details">'
-        f"<b>Frequently asked theme:</b> {subject}<br>"
+        f"<b>Frequently asked theme:</b> {theme}<br>"
         f"<b>Appeared:</b> {appeared:,} times from {start_year}-{latest_year}<br>"
         f"<b>Study priority:</b> {score}/100"
         "</div>"
@@ -834,6 +884,7 @@ def apply_scores_and_tags(
     recent_subject_counts: dict[str, int],
     start_year: int,
     card_subjects: Mapping[int, str],
+    card_secondaries: Mapping[int, str] | None = None,
 ) -> int:
     """Write the badge field + freq/subject/subcat/era tags onto every note.
 
@@ -846,10 +897,13 @@ def apply_scores_and_tags(
         card_subjects: note id -> the subject a card is shown with instead of its
             category's (badge, theme text and subject tag; the sub-category tag
             stays its category's)
+        card_secondaries: note id -> a second subject a reader named for the card
+            (theme text and `subcat2:` tag)
 
     Returns:
         Number of notes updated
     """
+    own_secondaries = card_secondaries or {}
     cursor = conn.cursor()
     cursor.execute(
         "SELECT id, flds, tags FROM notes WHERE mid = ?", (JEOPARDY_NOTETYPE_ID,)
@@ -863,9 +917,15 @@ def apply_scores_and_tags(
             meta[note_id]
         )
         subject = card_subjects.get(note_id, category_subject)
+        card_secondary = own_secondaries.get(note_id, "")
         badge = badge_html(score, tier, subject)
         details = build_frequency_details(
-            subject, score, recent_subject_counts, start_year, latest_year
+            subject,
+            score,
+            recent_subject_counts,
+            start_year,
+            latest_year,
+            card_secondary,
         )
 
         parts = flds.split("\x1f")
@@ -884,8 +944,10 @@ def apply_scores_and_tags(
         kept.append(f"freq:{tier}")
         kept.append(f"subject:{sanitize_tag_value(subject)}")
         kept.append(f"subcat:{sanitize_tag_value(subcat_label)}")
-        if secondary_subject:
-            kept.append(f"subcat2:{sanitize_tag_value(secondary_subject)}")
+        if card_secondary or secondary_subject:
+            kept.append(
+                f"subcat2:{sanitize_tag_value(card_secondary or secondary_subject)}"
+            )
         if year > 0:
             kept.append(get_era_tag(year))
         new_tags = " " + " ".join(kept) + " " if kept else ""
@@ -943,6 +1005,7 @@ def compute_scores(
     taxonomy_path: Path,
     evidence_report: Path | None = None,
     card_report: Path | None = None,
+    reader_labels: Mapping[int, ReaderLabel] | None = None,
 ) -> tuple[
     dict[int, NoteMeta],
     dict[int, tuple[int, Tier]],
@@ -956,20 +1019,31 @@ def compute_scores(
         conn: SQLite connection to a collection holding the Jeopardy notes
         taxonomy_path: Path to category_taxonomy.json
         evidence_report: if set, the evidence reclassifications are written here
-        card_report: if set, the per-card subjects are written here
+        card_report: if set, the rule's per-card subjects are written here
+        reader_labels: note id -> a reader's verdict, which replaces the rule's
+            label for that card
 
     Returns:
         (meta, scored, subject_score, secondary_subject_score, card_subjects).
-        Scoring uses each category's subject; `card_subjects` (note id -> the
-        subject a card is shown with) only changes what is displayed.
+        `card_subjects` maps a note id to the subject a card is shown with instead
+        of its category's. When CARD_SUBJECT_EARNS_CREDIT is set the card is also
+        scored under that subject, so `meta` carries it; the sub-category never
+        changes.
     """
     taxonomy = load_taxonomy(taxonomy_path)
     logger.info(f"Loaded taxonomy with {len(taxonomy)} categories")
     cards = read_cards(conn)
     taxonomy = refine_taxonomy_with_evidence(cards, taxonomy, evidence_report)
-    card_subjects = label_cards_by_evidence(cards, taxonomy, card_report)
-
-    meta = read_note_meta(conn, taxonomy)
+    card_subjects = apply_reader_labels(
+        label_cards_by_evidence(cards, taxonomy, card_report),
+        cards,
+        taxonomy,
+        NO_CARD_SUBJECTS,
+        reader_labels or {},
+    )
+    meta = read_note_meta(
+        conn, taxonomy, card_subjects if CARD_SUBJECT_EARNS_CREDIT else None
+    )
     answer_score, subcat_score, subject_score, secondary_subject_score = (
         build_frequency_tables(meta)
     )
@@ -1039,6 +1113,16 @@ def main() -> None:
         help=(
             "Write every per-card subject (note id, category, from, to, gap) to "
             "PATH as a TSV; combine with --analysis-only to preview"
+        ),
+    )
+    parser.add_argument(
+        "--card-labels",
+        metavar="PATH",
+        default=CARD_LABELS_PATH_DEFAULT,
+        help=(
+            "Readers' per-card subjects, which replace the rule's label for the "
+            "cards they name (default: data/card_subject_labels.json beside this "
+            "script; a missing file means no reader labels)"
         ),
     )
     parser.add_argument(
@@ -1130,8 +1214,11 @@ def main() -> None:
             logger.info(f"Backed up live DB to {backup_path}")
 
         live_conn = connect_anki(live_db_path)
+        reader_labels = load_card_labels(Path(args.card_labels))
         meta, scored, subject_score, secondary_subject_score, card_subjects = (
-            compute_scores(live_conn, taxonomy_path, evidence_report, card_report)
+            compute_scores(
+                live_conn, taxonomy_path, evidence_report, card_report, reader_labels
+            )
         )
         print_report(meta, scored, subject_score, secondary_subject_score)
 
@@ -1160,6 +1247,7 @@ def main() -> None:
             recent_subject_counts,
             start_year,
             card_subjects,
+            card_secondary_subjects(card_subjects, reader_labels),
         )
         live_conn.commit()
         live_conn.close()
@@ -1177,8 +1265,11 @@ def main() -> None:
             logger.info(f"Extracting {source_path}")
             db_path = extract_colpkg(source_path, tmp_path)
             conn = connect_anki(db_path)
+            reader_labels = load_card_labels(Path(args.card_labels))
             meta, scored, subject_score, secondary_subject_score, card_subjects = (
-                compute_scores(conn, taxonomy_path, evidence_report, card_report)
+                compute_scores(
+                    conn, taxonomy_path, evidence_report, card_report, reader_labels
+                )
             )
             print_report(meta, scored, subject_score, secondary_subject_score)
             conn.close()
@@ -1211,6 +1302,7 @@ def main() -> None:
                 recent_subject_counts,
                 start_year,
                 card_subjects,
+                card_secondary_subjects(card_subjects, reader_labels),
             )
 
             # Find the Jeopardy deck, rename it, then strip all other decks so

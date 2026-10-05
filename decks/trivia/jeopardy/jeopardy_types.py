@@ -73,6 +73,28 @@ class CardSubject(TypedDict):
     runner_up: str  # the next-best subject
 
 
+class ReaderLabel(NamedTuple):
+    """What a reader named for one card (see card_reader.py)."""
+
+    subject: str  # "Other": no single subject; "Wordplay & Language": a language item
+    secondary: str  # a second, different domain the card also tests; "" if none
+
+
+class BatchCategory(NamedTuple):
+    """One category's share of a reader batch."""
+
+    category: str  # normalized (uppercased) on-air category
+    cards: tuple[int, ...]  # note ids the reader labels
+    context: tuple[int, ...]  # other cards of the category, shown but not labeled
+
+
+class ReaderBatchKey(TypedDict):
+    """Maps the ids a reader saw in one batch category back to note ids."""
+
+    category: str  # normalized (uppercased) on-air category
+    cards: dict[str, int]  # the reader's card id -> note id
+
+
 class SubjectEvidence(NamedTuple):
     """What a category's answers say: the best subject and its runner-up."""
 

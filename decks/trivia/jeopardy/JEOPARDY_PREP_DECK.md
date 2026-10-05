@@ -113,7 +113,9 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `archive_dead_cards.py`        | Moves dead cards to the Archive subdeck; `--restore` reverses it                                             |
 | `smart_prep.py`                | Blended frequency scoring + field/template + tag writes                                                      |
 | `jeopardy_taxonomy_helpers.py` | Evidence-based reclassification of `Other` and `Wordplay & Language` categories (see _Taxonomy Pipeline_)    |
-| `jeopardy_card_helpers.py`     | Per-card subjects for cards whose category is `Other` (see _Per-card subjects_)                              |
+| `jeopardy_card_helpers.py`     | Per-card subjects for cards whose category is `Other`, and the reader's verdict over them (see _Per-card subjects_) |
+| `card_reader.py`               | `queue` ranks the unread `Other` cards and writes reader batches; `apply` merges the readers' answers (see _Reader labels_) |
+| `jeopardy_reader_helpers.py`   | Pure logic behind `card_reader.py`: reading order, batches, parsing the readers' output                      |
 | `verify_refresh.py`            | `snapshot` / `compare` fingerprint of the review log, cards and note content around a refresh                |
 | `tests/`                       | `python -m pytest decks/trivia/jeopardy/tests -q` — reclassification rule, per-card subjects, end-to-end refresh, the verify guard |
 | `study_optimizer.py`           | Ease tuning + perf tags + day-category grouped/value-sorted new-card `due` order                             |
@@ -122,6 +124,7 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `jeopardy_types.py`            | TypedDicts: `CategoryClassification`, `NoteRow`, `AnkiCardRow`, etc.                                         |
 | `jeopardy_db_helpers.py`       | extract/repack .colpkg, SQLite helpers                                                                       |
 | `data/category_taxonomy.json`  | LLM classification cache: `{CATEGORY: {subject, sub_category, secondary_subject}}`                           |
+| `data/card_subject_labels.json` | The readers' per-card verdicts: `{note id: [subject, second subject]}` (see _Reader labels_)                |
 | `data/combined_season1-41.tsv` | jwolle1 clue dataset, Seasons 1-41 (input to `update_collection.py`)                                         |
 | `updated.colpkg`               | Merged 1984–2025 collection (source for Steps 2–5)                                                           |
 
@@ -334,7 +337,7 @@ The two wrong re-labels, `"CEL"EBRITY WORDS` (→ Science; really word play) and
 
 ### Per-card subjects (cards of `Other` categories)
 
-> **Status (2026-09-25): implemented and rehearsed on a copy, not yet run on the live collection.** It waits for the approval page (see the last paragraph). Nothing below has changed a score or a tier.
+> **Status (2026-09-29): implemented and rehearsed on a copy, not yet run on the live collection.** Two decisions were taken on 2026-09-29: a card's own subject earns subject credit (`CARD_SUBJECT_EARNS_CREDIT`), and readers label only the most pertinent cards now, with the rest a To Do (see _Reader labels_, at the end of this section). The approval page is superseded: no choice was ever saved on it. The live refresh waits for a go-ahead.
 
 **The problem.** The category rules judge a whole category, so a category whose clues test different things stays `Other`, however plain each card is. The card that started this is `DID I MISS ANYTHING?` ($800, "George Loveless was sent … to this distant place in 1834" → Australia). It is not a grab-bag: five clues, all from one 2021 board, about people who came home after years away, and the clue model calls every one History (about 31 log-units clear over the whole category). The category rule declined it for two reasons the doc's rule cannot avoid: the answers are places (Philippines, New Guinea, Australia), so the mean answer share is Geography 0.34 against History 0.24 (the bar is 0.45 with a 0.20 margin), and the rule needs the clue model to agree with the answers. Read blind, **41% of the categories still in `Other` are really about one subject, 9% are language content and 51% mix subjects; 77% of `Other` cards have a clear content subject when read one at a time.** Grab-bags cannot be fixed per category, so this layer judges a card.
 
@@ -345,9 +348,9 @@ The two wrong re-labels, `"CEL"EBRITY WORDS` (→ Science; really word play) and
 
 The Loveless card: the answer votes Geography 39%, History 8%; the clue alone puts History 5.1 ahead of Literature; together History leads Literature by 5.5 and Geography by 5.9, so it shows History. The answer alone would have said Geography. Result on the current deck: **9,473 cards (28.4% of `Other`) in 4,129 categories.** In the categories that really are about one subject, 33% of the cards get a subject and 94% of those match the category.
 
-**What the card shows.** The per-card subject replaces the category's on the badge, in "Frequently asked theme", in the `subject:` tag and in the "Appeared N times" count (each card counts under the subject it shows). The `subcat:` tag stays the category's (`Unclassified`), which is also how to find these cards: `tag:subject:History tag:subcat:Unclassified`. A card without a confident subject still shows `Other`. The category's label in the taxonomy never changes.
+**What the card shows.** The per-card subject replaces the category's on the badge, in "Frequently asked theme", in the `subject:` tag and in the "Appeared N times" count (each card counts under the subject it shows). When a reader named a second subject the theme reads `Film & TV (also Geography)` and the card gets a `subcat2:Geography` tag. The `subcat:` tag stays the category's (`Unclassified`), which is also how to find these cards: `tag:subject:History tag:subcat:Unclassified`. A card without a confident subject still shows `Other`. The category's label in the taxonomy never changes.
 
-**Scoring is deliberately unchanged.** `score_notes()` still sees the category's subject, so a per-card subject moves no score and no tier: **0 of 409,382 cards** (rehearsed: the 2026-09-25 tiers reproduce exactly before and after). Other treatments were simulated with the real scoring code and are **not** made; each would need approval:
+**Scoring (changed 2026-09-29, at the user's decision): a card's own subject earns subject credit.** Until then `score_notes()` saw only the category's subject, so a per-card subject moved no score and no tier. Now the card is scored, and counted in its subject's frequency bucket, under the subject it shows (`read_note_meta` takes it from `card_subjects`; `CARD_SUBJECT_EARNS_CREDIT = False` restores display only). Its sub-category still earns nothing (`Unclassified`), and a second subject never moves a score: `secondary_subject_score` buckets are tiny, so `max(subject, secondary)` is the primary's credit. "Full credit" (sub-category set to the subject, as for a category move) was simulated and is not made, because the generic sub-category bucket inflates it (the CSI card would score 97). The simulations, from the real scoring code:
 
 | Cards labeled (gap ≥) | Subject credit only: cards that change tier | Full credit, as a category move: cards that change tier |
 | --------------------- | ------------------------------------------: | ------------------------------------------------------: |
@@ -375,9 +378,69 @@ The gap is the only signal that separated right from wrong inside a band: whethe
 
 **Known limits.** About a third of the cards in a single-subject category and about 72% of `Other` cards overall get no subject: there is not enough evidence in the clue or the answer, so they keep `Other`. Ambiguous subjects (a president as History or Politics, a celebrity as Film & TV or Pop Culture) are the usual "close" cases. An image-only clue has no words, so only a unanimous answer can place it. A category with a sub-category the LLM did place under `Other` (`Annual Events`, `Calendar`) is labeled card by card like the rest. `Art` (82.6% / 89.2%) and `Science` (83.1% / 92.2%) are the weakest subjects that are shown.
 
-**Tunables** are the `CARD_SUBJECT_*` constants in `jeopardy_consts.py`: `ANSWER_WEIGHT` (4.0), `ANSWER_SMOOTHING` (0.2), `MIN_GAP_BY_SOURCE` (`Other`: 5.0; a label missing from it is never labeled card by card) and `NEVER_SHOWN` (People, Pop Culture). **Opting a category out:** add it to `NO_CARD_SUBJECTS` in `consolidate_taxonomy.py`; a pin in `MANUAL_OVERRIDES` keeps the _category_ label but still lets its cards show their own subject. **Preview before writing:** `python -m decks.trivia.jeopardy.smart_prep --live-db "$DB" --analysis-only --card-report /tmp/jeopardy-cards.tsv` writes every card (note id, category, from, to, gap, runner-up) and logs the counts by subject.
+**Tunables** are the `CARD_SUBJECT_*` constants in `jeopardy_consts.py`: `ANSWER_WEIGHT` (4.0), `ANSWER_SMOOTHING` (0.2), `MIN_GAP_BY_SOURCE` (`Other`: 5.0; a label missing from it is never labeled card by card), `NEVER_SHOWN` (People, Pop Culture; a reader may still name them) and `EARNS_CREDIT` (True). **Opting a category out:** add it to `NO_CARD_SUBJECTS` in `consolidate_taxonomy.py` (it also ignores a reader's verdict); a pin in `MANUAL_OVERRIDES` keeps the _category_ label but still lets its cards show their own subject. **Preview before writing:** `python -m decks.trivia.jeopardy.smart_prep --live-db "$DB" --analysis-only --card-report /tmp/jeopardy-cards.tsv` writes every card the rule labels (note id, category, from, to, gap, runner-up) and logs the counts by subject; the reader table is read from `data/card_subject_labels.json` unless `--card-labels` says otherwise.
 
-**Approval.** The full list, with every reader verdict and a saved Keep list, is on the approval page published 2026-09-25 (an Artifact). A dropped category goes into `NO_CARD_SUBJECTS`; the chosen cutoff goes into `CARD_SUBJECT_MIN_GAP_BY_SOURCE`.
+**Approval (superseded).** The 2026-09-25 approval page (an Artifact) listed every proposal with a Keep list and cutoffs of 5 to 8. Nothing was ever saved on it; the decisions were taken in conversation on 2026-09-29 (see the status above and _Reader labels_). A category to drop would go into `NO_CARD_SUBJECTS`; the cutoff stays 5 in `CARD_SUBJECT_MIN_GAP_BY_SOURCE`.
+
+#### Where the rule falls short (measured 2026-09-29)
+
+**The second example.** `SET IN THE CITY` is a one-off board of five TV-show clues whose answers are cities. Its 1000-point card, `"CSI: Crime Scene Investigation" & "(Thi$)"` → Las Vegas (aired 2019-03-27), showed _Other_ with priority 36/100 (`freq:low`); a person labels it Film & TV (primary), Geography (secondary). Neither rule reaches it. The category rule declines on purpose: the answers say Geography, the clues say Film & TV, and the rule needs them to agree. The card rule sees Film & TV win by 3.41 against a cutoff of 5: the clue alone puts Film & TV 2.6 ahead of Politics & Government (five words, one of them the junk token `thi`), the answer votes Geography in 41 of 75 categories (55%, Film & TV 11%), and together Film & TV scores −56.7, Politics & Government −60.1 and Geography −60.8. Across the five cards the gaps run 0.02 to 3.41 and two have the right winner, so none is labeled.
+
+**A pilot: what a statistical rule cannot reach.** 154 random `Other` categories (850 cards, drawn by card so every figure estimates the pool of 33,356) were read blind by independent readers who saw only the category name, clues and answers. Each gave every card a primary subject and, when a second domain is tested, a secondary one. _Reader quality_, against my own blind labels on 111 cards of 20 categories: the default sub-agent model matches the primary 92.8% of the time (96.4% counting my secondary) and the category verdict 19 times in 20. Haiku, the default of `classify_categories.py`, matches 70.3% (78.4%), forces a subject onto cards that have none and agrees with the default reader on only 73.6% of the 850 cards, so it is not usable for this. The default reader labels the `SET IN THE CITY` board Film & TV / Geography on all five cards and `DID I MISS ANYTHING?` History (Geography second on three). The default reader read all 154 categories; the sample gives roughly ±5 points on any rate.
+
+Against that reader, 84.2% of `Other` cards have a content subject (language items 11.4%, none 4.4%), and 24.3% have a real second domain. The card rule at each cutoff (cards it labels, counted over the whole pool; how often its subject is the reader's primary, from the sample):
+
+| Cutoff (gap ≥) |  Cards labeled | Exactly the reader's primary | With the reader's secondary |
+| -------------- | -------------: | ---------------------------: | --------------------------: |
+| 8              |  5,169 (15.5%) |                        88.9% |                       95.3% |
+| 5 (shipped)    |  9,473 (28.4%) |                        85.3% |                       91.1% |
+| 4              | 11,342 (34.0%) |                        81.9% |                       89.4% |
+| 3              | 13,369 (40.1%) |                        79.3% |                       86.6% |
+| 0              | 21,020 (63.0%) |                        69.6% |                       77.4% |
+
+At the shipped cutoff 72% of `Other` cards keep `Other`, and the reader names a content subject for 80% of those (57% of the pool). Lowering the cutoff to 3 adds 12 points of coverage (3,900 cards) at about 68% exactness for the added cards. The clue and the answer disagree on 30% of cards, and only 11% of those follow the pattern of the CSI card (the clue's subject first, the answer's second), so no deterministic rule recovers them; reading the card does. (The earlier hand reading of 9,473 cards put the shipped cutoff at 87.0% exactly right; this pilot's 85.3% comes from about 200 cards and agrees within its error.)
+
+**Which cards matter.** Scoring gives `Other` no subject credit, so `Other` cards reach `high` or `medium` only 6.8% of the time (2,257 of 33,356), against 60–86% for Geography, History, Literature, Science and Film & TV and 77% for `Wordplay & Language`, the largest bucket, whose cards all earn the maximum subject credit. Give every `Other` card the subject credit of any single subject and 9,769 to 11,082 of them rise into `medium`/`high` (11,082 across all 15). The set hardly depends on which subject, so it can be chosen before any label exists. Leaving out the 5,169 cards the rule already labels at gap ≥ 8, **10,736 cards in 3,976 categories can change study priority**: 1,839 are `medium`/`high` today and show `Other`, and about 8,900 more could rise (an upper bound: a realistic mix of subjects lifts about 5,800 of them, as simulated below). The other 17,451 stay `low` or `rare` whatever their subject, so a label changes only their badge. (These counts are measured against a deck in which no card earns credit. Once the rule's own labels earn it too, far fewer remain to lift: see _Reader labels_.)
+
+**What labeling would change.** Simulated with the real scoring code on a copy of the live collection (the simulation reproduces the earlier 13,081 for the shipped set exactly). For the CSI card: 36 today (`low`); 59 (`medium`) with subject credit as Film & TV, 71 as Geography; 97 with full credit (sub-category set to the subject), which the generic `Film & TV` sub-category bucket inflates, so full credit is not proposed. A secondary subject does not move it, because `secondary_subject_score` buckets are tiny and `max(subject, secondary)` is the primary's credit. Deck-wide, subject credit alone (sub-category unchanged):
+
+| Labels given subject credit                                 | Cards labeled | Cards that change tier |       Up / down | Labeled cards lifted into medium/high |
+| ----------------------------------------------------------- | ------------: | ---------------------: | --------------: | ------------------------------------: |
+| The shipped set (gap ≥ 5)                                   |         9,473 |         13,081 (3.20%) |   6,447 / 6,634 |                                 2,367 |
+| The 5,169 confident (gap ≥ 8) plus the 10,736 that matter † |        15,090 |         20,210 (4.94%) |  9,931 / 10,279 |                                 5,777 |
+| Every card that has a subject †                             |        30,646 |         29,463 (7.20%) | 14,534 / 14,929 |                                 5,798 |
+
+† The labels here are the rule's own winner, standing in for reader labels that do not exist yet; the exact figures need the real labels. Labeling the other 17,451 cards as well lifts only 21 more cards into `medium`/`high` and moves 9,253 more tiers (reshuffling), so only the 10,736 were considered. The first pass changed less than this stand-in suggested, for the reason above (see _Reader labels_).
+
+**Decision (2026-09-29).** A card's own subject earns subject credit, and readers label only the most pertinent cards now; the rest is a To Do (see _Reader labels_). The estimates in this section were measured against a deck in which no card earns credit, so they overstate what readers add once the rule's own labels earn it too; _Reader labels_ gives the measured figures. Still open: lower the rule's cutoff (it labels the CSI card at 3, and a reader already does), or read more cards.
+
+#### Reader labels (2026-09-29)
+
+**What it is.** A reader is an LLM shown a card's category name, its clue and answer, and up to three other cards of the category for context. It names the card's subject and, when the response belongs to another domain, a second subject. The verdicts live in `data/card_subject_labels.json` (`{note id: [subject, second subject]}`, 2,010 entries), which `smart_prep.py` loads (`--card-labels`; a missing file means none). A reader's verdict replaces the rule's label for that card, including "no single subject" and "language item" verdicts, which leave the card showing `Other`. It applies only to a card whose category is still `Other` and not in `NO_CARD_SUBJECTS`. The protocol (prompt, codes, output format) is `READER_PROMPT_TEMPLATE` and `READER_SUBJECT_GUIDE` in `jeopardy_consts.py`. Use the default sub-agent model: Haiku agrees with hand labels 70% of the time against 93%.
+
+**What was read.** The 850 cards of the pilot and a first pass of the 1,160 cards ranked most pertinent, which were the cards that would reach the `high` tier once labeled (four batches, about 642,000 sub-agent tokens, 10 to 20 minutes each; a batch with more context lines costs more, 124,000 to 206,000). 1,820 of the 2,010 verdicts name a content subject; 190 say no single subject or a language item. With the rule's 8,938 labels that leaves **10,758 cards showing a subject of their own**.
+
+**Measured effect (rehearsal on a copy of the live collection, 2026-09-29).** The tiers stored in the notes equal a plain refresh (0 of 409,382 drift). With subject credit and the table, **14,189 cards change tier (3.47%: 6,989 up, 7,200 down)** and the tier split stays 30/30/25/15. 2,577 labeled cards rise into `medium`/`high`, 1,094 of them into `high`. The CSI card goes from `Other`, 36/100 (`low`), to Film & TV (also Geography), 59/100 (`medium`); the Loveless card to History (also Geography), 76/100 (`high`). The rule's own labels earning credit change 13,081 tiers on their own (6,447 up, 6,634 down); on top of that the reader table moves **1,612 more cards between tiers (0.39%: 784 up, 828 down)**, with 228 cards newly in `medium`/`high` and 487 newly in `high`. Readers changed the subject of 105 of the 519 cards the rule had already labeled (20%) and removed 16 of its labels. The rehearsal also passed `verify_refresh`: 187,839 review-log rows before and after, cards and note content byte-for-byte unchanged, and the file grew 1.2 MB to 301.8 MB (AnkiWeb's limit is 314.6 MB).
+
+**To Do: the rest of the queue.** With the table in place, 26,315 cards of `Other` categories are unread and not decisively labeled, and 5,333 of them are worth reading: **3,585 would rise from `low`/`rare` into `medium`** (only 77 more into `high`: the first pass took the top tier) and 1,748 are `medium`/`high` already and only show the wrong theme. That is about 13 batches for the lifts (roughly 2 million tokens) and 19 for everything (about 3 million). The lifts move a card from "studied late" to "studied soon", so this is worth doing when tokens allow, and not urgent. The rest of the 26,315 stay `low` or `rare` whatever their subject.
+
+**Progress since.** 2026-10-05: one more batch (290 cards, 243 categories, about 144,000 sub-agent tokens) was read and merged, so the table holds 2,300 verdicts and 5,043 cards are still worth reading. That batch is in the table but not yet in the deck: it takes effect at the next refresh.
+
+To resume (Anki closed, or on a copy of the collection):
+
+```bash
+DB="$HOME/.local/share/Anki2/User 1/collection.anki2"
+# 1. Rank the unread cards and write the next batches (the first are the most pertinent).
+python -m decks.trivia.jeopardy.card_reader queue --live-db "$DB" --out-dir /tmp/jeopardy-reader --batches 4
+# 2. Give each prompt_NN.txt to its own default-model reader; it writes labels_NN.txt beside it.
+# 3. Merge the answers into data/card_subject_labels.json.
+python -m decks.trivia.jeopardy.card_reader apply --key /tmp/jeopardy-reader/queue_key.json /tmp/jeopardy-reader/labels_*.txt
+# 4. Refresh as usual (Safe live-refresh procedure); the table is picked up automatically.
+```
+
+`--batches` sets how many batches (290 cards each) a run writes, and each batch costs about 150,000 sub-agent tokens, so one run costs about 600,000 by default. New seasons add new `Other` cards; the same `queue` command picks them up.
+
+**Known limits.** A reader is wrong on roughly 7% of cards outright, and on another 15% picks one of two defensible subjects (a Billy Graham clue as Religion or History, a philosopher as People). It never sees the other cards of a large grab-bag such as `POTPOURRI`, which have no board to share. A note id in the table that no longer exists in the collection is harmless, but the table belongs to this collection: rebuilding it from the TSV would need the cards read again.
 
 ---
 
@@ -404,7 +467,7 @@ The "Jeopardy" notetype has 14 fields (0-indexed, `\x1f`-delimited):
 
 > **Warning:** TSV field names are reversed from natural language. In jwolle1 TSV, `answer` = clue shown, `question` = correct response. The importer maps accordingly.
 
-After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML badge and field 15 (`Frequency Details`) is added for the card back. The detail count covers the latest five years present in the collection; for the current 1984–2025 dataset, that is 2021–2025.
+After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML badge and field 15 (`Frequency Details`) is added for the card back. A card with a reader's second subject reads `Frequently asked theme: Film & TV (also Geography)`. The detail count covers the latest five years present in the collection; for the current 1984–2025 dataset, that is 2021–2025.
 
 ---
 
@@ -415,7 +478,7 @@ After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML 
 | `freq:{tier}`    | `freq:high`           | Blended frequency tier                                         |
 | `subject:{name}` | `subject:Literature`  | Primary taxonomy subject; a card's own subject if it has one   |
 | `subcat:{name}`  | `subcat:Shakespeare`  | Normalized sub-category                                        |
-| `subcat2:{name}` | `subcat2:Science`     | Secondary domain (wordplay only)                               |
+| `subcat2:{name}` | `subcat2:Science`     | Secondary domain (wordplay categories, and a reader's second subject for a card) |
 | `era:{era}`      | `era:recent`          | Air date bucket (recent=2020+, modern=2010–2019, old=pre-2010) |
 | `archived:{why}` | `archived:dead-topic` | Why the card was archived (`archive_dead_cards.py`)            |
 | `perf:{tier}`    | `perf:weak`           | Your accuracy on this card (`study_optimizer.py`)              |
@@ -555,7 +618,7 @@ Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 8
 
   **Fixed 2026-09-25** (with the evidence reclassification, at the user's request): `score_notes()` now zeroes both labels (`_NO_TOPIC_SUBCATS`). The bucket is 26,806 cards (6.5%); their mean score fell from 52.9 to 12.3 and `freq:high` from 7,720 to 19. 66,372 cards (16.2%) changed tier on top of the reclassification: 24,724 `Unclassified` cards moved down, and 41,166 other cards moved up into the room they left. Against the previous live state, the whole refresh changed 67,303 tiers (16.4%).
 
-- [ ] **Label the rest of `Other` with an LLM.** About 23,900 `Other` cards still show `Other` after the per-card rule, although (blind hand labels) about 77% of `Other` cards have a clear content subject. Independent readers labeling clues one by one agreed with my labels 86–90% exactly (97% within two subjects), so LLM labels for these cards would be about as good as the category taxonomy's. It is 80 batches of 300 clues in the style of `classify_categories.py`. The labels would have to be stored (a table keyed by note id, applied like the per-card layer) and refreshed for each new season, which turns a computed rule into a maintained table. Not done.
+- [ ] **Label the rest of `Other` with readers** (first pass done 2026-09-29; the rest is a To Do, see _Reader labels_ at the end of _Per-card subjects_). A reader that sees the category name with its clues and answers matches hand labels 92.8% exactly and labels the `SET IN THE CITY` board Film & TV / Geography; Haiku, the `classify_categories.py` default, matches only 70.3% and must not be used. 2,010 cards are labeled. 5,333 more are worth reading: 3,585 would rise from `low`/`rare` into `medium` and 1,748 only show the wrong theme, about 13 and 6 batches of 290 cards at about 150,000 sub-agent tokens each. Resume with `card_reader queue` and `card_reader apply`.
 
 - [ ] **Match classifier output on a normalized name** — `classify_batch()` looks each result up by exact name and silently files any miss as `Other / Miscellaneous` (see _Why `CAPITAL "C"` showed Other_). Strip the TSV's `\"` escape or compare normalized keys, log every item the model skips, then re-classify the 827 backslash categories.
 

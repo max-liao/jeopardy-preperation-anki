@@ -25,6 +25,10 @@ MANUAL_OVERRIDES keep their label, and that includes the grab-bags pinned as
 "Other" (POTPOURRI, HODGEPODGE...): a pin says the CATEGORY has no subject, which
 is exactly when a card's own evidence is wanted. A category whose card-by-card
 subjects were reviewed and rejected is listed in NO_CARD_SUBJECTS instead.
+
+The rule reaches only the cards where the clue and the answer agree strongly. A
+READER's verdict (an LLM that saw the card's category name, clue and answer; see
+card_reader.py) is more reliable and, where one exists, replaces the rule's label.
 """
 
 import math
@@ -51,6 +55,7 @@ from decks.trivia.jeopardy.jeopardy_types import (
     CardSubject,
     CardText,
     ClueVocabulary,
+    ReaderLabel,
     TaxonomyEntry,
 )
 
@@ -183,3 +188,96 @@ def label_cards(
             labeled.append(label)
     labeled.sort(key=lambda item: (item["category"], item["note_id"]))
     return labeled
+
+
+def predicted_subject(
+    card: CardText, votes: AnswerVotes, vocabulary: ClueVocabulary
+) -> str | None:
+    """The subject the rule would most likely give a card, however narrow its lead.
+
+    Used only to estimate what a card's study priority would become once it earns
+    subject credit, so that the cards a label helps most are read first. Subjects
+    that are never shown are skipped, and neither the gap nor the wordplay check
+    applies.
+
+    Args:
+        card: the card to judge
+        votes: output of `build_answer_votes`
+        vocabulary: output of `build_clue_vocabulary`
+
+    Returns:
+        The best-scoring subject that may be shown, or None when the clue model has
+        fewer than two subjects to choose between
+    """
+    subjects = [s for s in EVIDENCE_TARGET_SUBJECTS if vocabulary.totals[s] > 0]
+    if len(subjects) < 2:
+        return None
+    scores = card_subject_scores(
+        Counter(clue_words(card.clue)), card.answer_key, votes, vocabulary, subjects
+    )
+    shown = [s for s in subjects if s not in CARD_SUBJECT_NEVER_SHOWN]
+    return max(shown, key=lambda subject: scores[subject], default=None)
+
+
+def apply_reader_labels(
+    subjects: Mapping[int, str],
+    cards: Iterable[CardText],
+    taxonomy: Mapping[str, TaxonomyEntry],
+    exempt: Collection[str],
+    reader_labels: Mapping[int, ReaderLabel],
+) -> dict[int, str]:
+    """Let a reader's verdict replace the rule's label for the cards it read.
+
+    A verdict names a content subject, in which case the card shows it, or says the
+    card has no single subject or is a language item, in which case the card shows
+    "Other" even if the rule had picked a subject. A verdict applies only where the
+    rule would have labeled the card at all: its category is still `Other` (a
+    category the category rules have since moved keeps its own subject) and is not
+    listed in NO_CARD_SUBJECTS.
+
+    Args:
+        subjects: note id -> the subject the rule gives the card
+        cards: every Jeopardy card in the deck
+        taxonomy: category -> (subject, sub_category, secondary_subject), after the
+            category rules have run
+        exempt: categories whose cards keep their category's subject
+            (NO_CARD_SUBJECTS)
+        reader_labels: note id -> the reader's verdict
+
+    Returns:
+        note id -> the subject the card shows instead of its category's
+    """
+    merged = dict(subjects)
+    for card in cards:
+        label = reader_labels.get(card.note_id)
+        if label is None or card.category in exempt:
+            continue
+        if card_source_subject(card.category, taxonomy) is None:
+            continue
+        if label.subject in EVIDENCE_TARGET_SUBJECTS:
+            merged[card.note_id] = label.subject
+        else:
+            merged.pop(card.note_id, None)
+    return merged
+
+
+def card_secondary_subjects(
+    subjects: Mapping[int, str], reader_labels: Mapping[int, ReaderLabel]
+) -> dict[int, str]:
+    """The second subject a reader named, for the cards that show the reader's subject.
+
+    Args:
+        subjects: note id -> the subject each card shows (`apply_reader_labels`)
+        reader_labels: note id -> the reader's verdict
+
+    Returns:
+        note id -> the reader's second subject, only where it is a content subject
+        different from the first
+    """
+    return {
+        note_id: label.secondary
+        for note_id, label in reader_labels.items()
+        if subjects.get(note_id) == label.subject
+        and label.secondary in EVIDENCE_TARGET_SUBJECTS
+        and label.secondary != label.subject
+    }

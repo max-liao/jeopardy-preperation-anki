@@ -376,10 +376,13 @@ class RefreshReclassificationTests(unittest.TestCase):
                         self.subject_class(reference[shows]),
                     )
 
-    def test_per_card_subjects_change_what_is_shown_but_not_the_scores(self) -> None:
-        shown = compute_scores(self.conn, self.taxonomy_path)
-        with mock.patch.dict(CARD_SUBJECT_MIN_GAP_BY_SOURCE, clear=True):
-            unlabeled = compute_scores(self.conn, self.taxonomy_path)
+    def test_display_only_per_card_subjects_do_not_change_the_scores(self) -> None:
+        with mock.patch(
+            "decks.trivia.jeopardy.smart_prep.CARD_SUBJECT_EARNS_CREDIT", False
+        ):
+            shown = compute_scores(self.conn, self.taxonomy_path)
+            with mock.patch.dict(CARD_SUBJECT_MIN_GAP_BY_SOURCE, clear=True):
+                unlabeled = compute_scores(self.conn, self.taxonomy_path)
         self.assertTrue(shown[4])
         self.assertEqual(unlabeled[4], {})
         for index in range(4):  # meta, scored, subject_score, secondary_subject_score

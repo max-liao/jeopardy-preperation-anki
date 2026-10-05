@@ -414,3 +414,174 @@ CARD_REPORT_COLUMNS: Final[tuple[str, ...]] = (
     "gap",
     "runner_up",
 )
+
+# --- Reader labels ---------------------------------------------------------
+# The rule above judges a card from statistics of its clue words and answer, and
+# reaches only the third of `Other` cards where they agree strongly. A READER, an LLM
+# shown a card's category name, clue and answer, names its subject far more reliably
+# (92.8% exact against hand labels, against 85% for the rule at gap 5) and can name a
+# second subject when the response belongs to another domain ("CSI" -> Las Vegas:
+# Film & TV first, Geography second). Its verdicts are kept in a table beside the
+# taxonomy, keyed by note id, and win over the rule's label for the same card.
+CARD_LABELS_PATH_DEFAULT: Final[str] = str(DATA_DIR / "card_subject_labels.json")
+# Whether a card's own subject (a reader's or the rule's) also earns the subject part
+# of its study-priority score. False keeps per-card subjects display-only. The
+# sub-category never earns credit: it stays the category's ("Unclassified").
+CARD_SUBJECT_EARNS_CREDIT: Final[bool] = True
+# The reader protocol, validated on a blind pilot (JEOPARDY_PREP_DECK.md): code, the
+# subject's name as the reader sees it, the subject it means, and its definition.
+# NON and WRD are verdicts, not content subjects: such a card keeps showing "Other".
+READER_SUBJECT_GUIDE: Final[tuple[tuple[str, str, str, str], ...]] = (
+    (
+        "LIT",
+        "Literature",
+        "Literature",
+        "novels, authors, poetry, plays as literature, book characters, quotations from books.",
+    ),
+    (
+        "HIS",
+        "History",
+        "History",
+        "events, eras, wars, historical people in their historical role, ancient to modern.",
+    ),
+    (
+        "GEO",
+        "Geography",
+        "Geography",
+        "places: countries, capitals, cities, states, rivers, mountains, landmarks, maps, travel.",
+    ),
+    (
+        "SCI",
+        "Science",
+        "Science",
+        "natural sciences, medicine and the body, math, technology, computers, inventions, space.",
+    ),
+    (
+        "REL",
+        "Religion & Mythology",
+        "Religion & Mythology",
+        "religions, the Bible, gods, myths, legends, saints.",
+    ),
+    (
+        "MUS",
+        "Music",
+        "Music",
+        "songs, singers, bands, composers, instruments, opera.",
+    ),
+    (
+        "ART",
+        "Art",
+        "Art",
+        "painting, sculpture, architecture, fashion, design, photography, dance.",
+    ),
+    (
+        "FTV",
+        "Film & TV",
+        "Film & TV",
+        "movies, TV shows, actors in their screen work, Broadway and stage musicals, awards for these.",
+    ),
+    (
+        "SPO",
+        "Sports",
+        "Sports",
+        "sports, athletes, teams, games, Olympics.",
+    ),
+    (
+        "POP",
+        "Pop Culture",
+        "Pop Culture",
+        "celebrities, fads, toys, comics, internet culture; use only when no more specific subject fits.",
+    ),
+    (
+        "FOO",
+        "Food & Drink",
+        "Food & Drink",
+        "food, cooking, drinks, restaurants, ingredients.",
+    ),
+    (
+        "PEO",
+        "People",
+        "People",
+        "a person's biography when no domain (writer, scientist, athlete...) is the point. Use sparingly.",
+    ),
+    (
+        "POL",
+        "Politics & Government",
+        "Politics & Government",
+        "presidents, elections, law, courts, government, political figures.",
+    ),
+    (
+        "BUS",
+        "Business & Economics",
+        "Business & Economics",
+        "companies, money, finance, jobs, brands, advertising.",
+    ),
+    (
+        "NAT",
+        "Nature & Animals",
+        "Nature & Animals",
+        "animals, plants, weather, geology, environment.",
+    ),
+    (
+        "WRD",
+        "Wordplay & Language",
+        SUBJECT_WORDPLAY,
+        "the card is about language itself: word origins, spelling, grammar, foreign words, puns, rhymes, letter games.",
+    ),
+    ("NON", "None", SUBJECT_OTHER, "no single subject can be named for the card."),
+)
+READER_CODE_TO_SUBJECT: Final[dict[str, str]] = {
+    code: subject for code, _name, subject, _definition in READER_SUBJECT_GUIDE
+}
+# Starts a line the reader must not label: another card of the category, shown as context.
+READER_CONTEXT_MARKER: Final[str] = "(context)"
+# How the queue is cut into reader batches: cards to label per batch, the most cards
+# of one category a batch holds, and other cards of the category shown for context.
+READER_BATCH_SIZE: Final[int] = 290
+READER_CHUNK_CARDS: Final[int] = 40
+READER_CONTEXT_CARDS: Final[int] = 3
+# The instructions each reader gets, as validated on the pilot, plus two economies:
+# context lines are never labeled, and the output is written in one go.
+READER_PROMPT_TEMPLATE: Final[str] = """\
+You are a blind reader for a Jeopardy! study project. Your job is to label trivia cards by SUBJECT using your own knowledge. You are not shown any earlier label or proposal; judge every card yourself.
+
+INPUT FILE (read it once with the Read tool): {input_path}
+It holds categories. Each starts with a header line like "### R01007  CATEGORY: NAME", followed by card lines like "[R01007-3] CLUE: ... || ANSWER: ...". (In Jeopardy! the clue is read to the contestant and the ANSWER is the correct response.) Some lines start with "(context)" instead of an ID: they are other cards of the same category, shown only so you can see the whole board. Do NOT label them and do not list them in the output.
+
+OUTPUT FILE (create it once with a single Write call, after you have worked through the whole input): {output_path}
+
+SUBJECT CODES (use exactly these):
+{subject_guide}
+
+WHAT TO LABEL FOR EACH CARD
+PRIMARY = the knowledge domain the card as a whole tests. SECONDARY = a second, clearly different domain the card also tests, or "-" if there is none. When the clue is framed in one domain and the correct response belongs to another (for example a clue about a painting whose response is a city, or a clue about a war whose response is a country), the clue's domain is the primary and the response's domain is the secondary. Give a secondary only when it is a genuinely different domain, not merely a related one.
+Do not trust the category name: puns and one-off titles are common, and a mixed category can still have cards with a clear subject. Use your own world knowledge (you know what TV shows, books, songs etc. are). Use NON for a card whose domain you cannot name, and WRD for a language item.
+
+WHAT TO LABEL FOR EACH CATEGORY
+Give a verdict: S = single subject (nearly all its cards share the same primary subject); M = mixed subjects; W = mostly language or wordplay content. For S give the category primary and secondary codes (the secondary is the one most of its cards share, else "-"); for M and W write "-" for both.
+
+OUTPUT FORMAT: plain text, one item per line, pipe-separated, nothing else in the file:
+CAT|R01007|S|FTV|GEO
+CARD|R01007-1|FTV|GEO
+CARD|R01007-2|FTV|-
+CAT|R01008|M|-|-
+CARD|R01008-1|HIS|-
+Every category ID and every ID-bearing card line in the input must appear exactly once (no "(context)" lines). Put each CAT line before its CARD lines. Work efficiently: decide each card from its clue and answer, do not write out your reasoning, and do not re-read the input.
+
+When the file is written, reply with only: "done". Do not include the labels in your reply.
+"""
+# Tiers from lowest to highest, for comparing them.
+TIER_ORDER: Final[tuple[str, ...]] = ("rare", "low", "medium", "high")
+TIER_RANK: Final[dict[str, int]] = {tier: rank for rank, tier in enumerate(TIER_ORDER)}
+# Reading order: a label matters only to a card that is, or would become, studied.
+READER_MATTERS_FROM_TIER: Final[str] = "medium"
+# Cards the rule already labels with at least this gap are right about 89% of the
+# time (JEOPARDY_PREP_DECK.md), so a reader adds little there and they are not queued.
+READER_SKIP_RULE_GAP: Final[float] = 8.0
+# Batches `card_reader.py queue` writes when --batches is not given. Each batch costs
+# about 150,000 sub-agent tokens, so the default is deliberately small.
+READER_BATCHES_DEFAULT: Final[int] = 4
+READER_QUEUE_KEY_FILE: Final[str] = "queue_key.json"
+READER_BATCH_FILE_PATTERN: Final[str] = "batch_{number:02d}.txt"
+READER_PROMPT_FILE_PATTERN: Final[str] = "prompt_{number:02d}.txt"
+READER_LABELS_FILE_PATTERN: Final[str] = "labels_{number:02d}.txt"
