@@ -1,0 +1,8 @@
+{
+  "include": ["."],
+  "exclude": ["**/.*", "**/__pycache__", "threads"],
+  "stubPath": "stubs",
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.12"
+}

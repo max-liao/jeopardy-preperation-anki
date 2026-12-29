@@ -30,7 +30,7 @@ coding-requirements.md        the coding rules every change follows
 Everything is a regular Python package (`__init__.py` in each directory) and is run as a module from the repo root:
 
 ```bash
-python -m decks.trivia.jeopardy.smart_prep --live-db "$HOME/.local/share/Anki2/User 1/collection.anki2"
+python -m decks.trivia.jeopardy.smart_prep --live-db "$HOME/.local/share/Anki2/Max/collection.anki2"
 python -m decks.trivia.us_presidents.build_presidents_deck
 python -m pytest                       # all tests
 ```
@@ -48,9 +48,9 @@ Never write to the collection underneath a running Anki: the change is lost or t
 
 ## Conventions
 
-- **Dependencies: PDM** (`pdm add`, `pdm add -G <group>`), never bare `pip`. `.pdm-python` currently points at a venv shared with another project — create a project venv before adding dependencies.
-- **Typing:** `mypy --strict`, no `Any`, no `# type: ignore` (vendor a `.pyi` into `stubs/` instead), constants over magic values, small functions, no function-scoped imports. Module split: `<x>_consts.py` / `<x>_types.py` / `<x>_helpers.py` / entry scripts. Full rules: [`coding-requirements.md`](coding-requirements.md).
+- **Dependencies: PDM** (`pdm add`, `pdm add -G <group>`), never bare `pip`.
+- **Typing:** Pyright with 0 errors, no `Any`, no `# type: ignore` (vendor a `.pyi` into `stubs/` instead), constants over magic values, small functions, no function-scoped imports. Module split: `<x>_consts.py` / `<x>_types.py` / `<x>_helpers.py` / entry scripts. Full rules: [`coding-requirements.md`](coding-requirements.md).
 - **Tests:** `unittest.TestCase`, added only for pure logic and only when asked. Run with `python -m pytest`.
-- **Formatting:** `black` is *not* clean on every existing file (hand-aligned tables, a few long lines). Format only files you create; never run `black .` across the repo.
+- **Formatting:** Ruff only (`pdm run ruff format .`).
 - **Git:** nothing is ever committed or pushed without an explicit request. The editor may stage files concurrently — an unexpected staged index is not to be "fixed".
 - **Scoring/tier changes** (Jeopardy) are quantified and approved before they ship.

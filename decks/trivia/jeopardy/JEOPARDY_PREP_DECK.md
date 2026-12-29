@@ -1,6 +1,6 @@
 # Jeopardy Smart Prep — Project Documentation
 
-**Season 42 (Sept 2025+) not yet included.** Acceptable for now — Season 41 data is sufficient for recency weighting.
+**Season 42 is in the deck (live 2026-12-29):** clues aired up to 2026-07-24. To add a later release: `python -m decks.trivia.jeopardy.update_collection NEW.tsv --live-db DB --previous-tsv OLD.tsv` (Anki closed; `--dry-run` counts first), then classify the new categories and refresh.
 
 ---
 
@@ -34,7 +34,7 @@ Your card content is never touched — only the frequency badge (field 14), the 
 
 ```bash
 # Close Anki first, then:
-python -m decks.trivia.jeopardy.smart_prep --live-db "~/.local/share/Anki2/User 1/collection.anki2"
+python -m decks.trivia.jeopardy.smart_prep --live-db "~/.local/share/Anki2/Max/collection.anki2"
 python -m decks.trivia.jeopardy.archive_dead_cards     # park dead cards in the Archive subdeck
 python -m decks.trivia.jeopardy.study_optimizer        # ease tuning + weakness-weighted new-card order
 ```
@@ -49,7 +49,7 @@ Anki must be **closed** (quit, not minimised): the scripts refuse to run while i
 
 ```bash
 cd ~/Documents/jeopardy-preperation-anki
-DB="$HOME/.local/share/Anki2/User 1/collection.anki2"
+DB="$HOME/.local/share/Anki2/Max/collection.anki2"
 
 # 1. Preview — writes nothing to the collection. Logs the evidence reclassification
 #    (see "Taxonomy Pipeline") plus the tier summary, and lists every move in the TSV.
@@ -80,7 +80,7 @@ AnkiWeb rejects collections over **314,572,800 bytes uncompressed**. With ~452K 
 
 ```bash
 python -c "from pathlib import Path; from decks.trivia.jeopardy.jeopardy_db_helpers import connect_anki; \
-c=connect_anki(Path.home()/'.local/share/Anki2/User 1/collection.anki2'); c.execute('VACUUM'); c.close()"
+c=connect_anki(Path.home()/'.local/share/Anki2/Max/collection.anki2'); c.execute('VACUUM'); c.close()"
 ```
 
 Anki's **Tools → Check Database** performs an equivalent compaction from the GUI.
@@ -123,6 +123,8 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `jeopardy_link_helpers.py`     | Pure logic behind `link_checker.py`: URL finding, verdicts, batch order, the clue/Links rewrite              |
 | `tests/`                       | `python -m pytest decks/trivia/jeopardy/tests -q` — reclassification rule, per-card subjects, end-to-end refresh, the verify guard |
 | `study_optimizer.py`           | Ease tuning + perf tags + day-category grouped/value-sorted new-card `due` order                             |
+| `popular_works.py`             | Puts two cards for each most-asked work or person at the front of the new queue; rerun after `study_optimizer.py` (see _Most-asked works and people_) |
+| `data/popular_works.json`      | The reviewed lists: name, type, aliases, counts                                                              |
 | `configure_deck_options.py`    | One-time: new cards before reviews; `--preset` scopes it (see _Study Queue Ordering_)                        |
 | `jeopardy_consts.py`           | All constants: field indices, tier thresholds, recency weights, subjects                                     |
 | `jeopardy_types.py`            | TypedDicts: `CategoryClassification`, `NoteRow`, `AnkiCardRow`, etc.                                         |
@@ -131,7 +133,7 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `data/category_recheck_passes.json` | What each `recheck_other.py` pass said about each `Other` category (the audit trail for its moves, and its resume checkpoint) |
 | `data/card_subject_labels.json` | The readers' per-card verdicts: `{note id: [subject, second subject]}` (see _Reader labels_)                |
 | `data/link_status.json`        | What each `link_checker.py check` batch learned about each URL: `{url: {verdict, status, checked, attempts}}` |
-| `data/combined_season1-41.tsv` | jwolle1 clue dataset, Seasons 1-41 (input to `update_collection.py`)                                         |
+| `data/combined_season1-42.tsv` | jwolle1 clue dataset, Seasons 1-42 (the `--previous-tsv` of the next `update_collection.py` import)             |
 | `updated.colpkg`               | Merged 1984–2025 collection (source for Steps 2–5)                                                           |
 
 ---
@@ -464,7 +466,7 @@ At the shipped cutoff 72% of `Other` cards keep `Other`, and the reader names a 
 To resume (Anki closed, or on a copy of the collection):
 
 ```bash
-DB="$HOME/.local/share/Anki2/User 1/collection.anki2"
+DB="$HOME/.local/share/Anki2/Max/collection.anki2"
 # 1. Rank the unread cards and write the next batches (the first are the most pertinent).
 python -m decks.trivia.jeopardy.card_reader queue --live-db "$DB" --out-dir /tmp/jeopardy-reader --batches 4
 # 2. Give each prompt_NN.txt to its own default-model reader; it writes labels_NN.txt beside it.
@@ -589,7 +591,24 @@ Groups were previously keyed on `(Show number, category)`. Show number (field 0)
 
 Fixed by keying groups on `(air_date, round, category)` instead — `air_date` is populated on **every** note, so it's a reliable per-game identifier regardless of source. `round` is included too, guarding the rare case (107 instances found) of the same category name reused in both the Jeopardy and Double Jeopardy rounds on the same day, which would otherwise merge into one 10-card group. Verified against the live collection: 0 of 90,465 resulting groups exceed 5 cards or span more than one category/air_date.
 
+### Most-asked works and people (`popular_works.py`)
+
+> **Status: live since 2026-12-29**, after the Season 42 import: 400 card rows changed (62 of the cards are from that import), 191,983 review-log rows and all notes identical before and after. Restore point: `collection.anki2.pre-popular-works-20261229-141909`. It reaches other devices with the next AnkiWeb **upload**.
+
+`data/popular_works.json` holds 25 names each for operas, films, books, plays, authors, directors, composers and visual artists, reviewed by hand. They are ranked by times the name was the response since 2015, then all time, counted over `combined_season1-42.tsv` (2026-12-29). `mentions` counts other clues whose text names it; for short common titles such as `Up` that figure is meaningless. `context_aliases` count only when the clue is about that work or person; `exclude` and `namesakes` rule out others of the same name. Salome: 43 responses, 12 since 2015, 30 mentions.
+
+For each name the script takes two unstudied, unsuspended Smart Prep cards that test different facts (direct clues before wordplay, then higher score, then newer), skipping clues whose picture or clip is not known to work. Names go most-asked first with types mixed, and a name's two cards sit at least 50 positions apart. On 2026-12-29 that was 400 cards. They take free positions just below the first other new card, so only `due`, `mod` and `usn` of those cards (and `col.mod`) change; the script rolls back if anything else does, and refuses to write while Anki is open.
+
+**`study_optimizer.py` rewrites `due` for every new card, so rerun this after it.** `verify_refresh compare` hashes whole card rows and will report this script's changes as `CHANGED`; the script does its own check.
+
+```bash
+python -m decks.trivia.jeopardy.popular_works --db "$HOME/.local/share/Anki2/Max/collection.anki2" --dry-run --report threads/popular_works.md
+python -m decks.trivia.jeopardy.popular_works --db "$HOME/.local/share/Anki2/Max/collection.anki2" --report threads/popular_works.md
+```
+
 ### One-time setup: `configure_deck_options.py`
+
+> **Measured 2026-12-29: "new before reviews" stopped reviews almost completely.** With 50 new cards a day allowed and a median of 6 answers on a study day, new cards use up the session. From August to December 2026 the user saw 494 new cards and did 53 reviews (July alone: 213). 1,980 of 2,648 review cards are overdue, most by more than 90 days. In 2026, reviews passed 91% of the time after an 8 to 30 day gap and 59% after 91 to 365 days. **Recommended to the user: reviews first, 10 new and 40 reviews a day.** They set it in Anki's deck options. Do not run the command below without asking them: it puts new cards first again.
 
 Grouping cards via `due` order only controls which cards get pulled _from the new-card pool_ — by default, Anki still freely interleaves due reviews in between them, so a review card could land in the middle of a 5-card group. Run once:
 
@@ -649,7 +668,7 @@ From 6,037 reviews across 2,108 cards. Accuracy is Bayesian-blended (prior 70% @
 
 Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 80.4%) — coast there.
 
-**Scale reality:** at ~78 cards/day you will see ~28,470 cards in a year, roughly 7% of the active deck. Ordering quality matters far more than deck size; the deck will never be "finished".
+**Scale reality** (pace re-measured 2026-12-29; the July figure of ~78 cards/day no longer holds): about 100 new cards a month since August, so roughly 1,200 a year, or 0.3% of the active deck. Ordering quality matters far more than deck size; the deck will never be "finished".
 
 ---
 
@@ -689,11 +708,17 @@ Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 8
 
 - [ ] **Match classifier output on a normalized name** — `classify_batch()` looks each result up by exact name and silently files any miss as `Other / Miscellaneous` (see _Why `CAPITAL "C"` showed Other_). Strip the TSV's `\"` escape or compare normalized keys, log every item the model skips, then re-classify the 827 backslash categories.
 
-- [ ] **Strip the TSV's `\"` from answers** — 1,225 cards (964 distinct answers, e.g. `"1999\"`) keep the backslash after `normalize_answer`, so they never match the same answer elsewhere in the deck. Fixing it changes answer-frequency scores, so quantify it first.
+- [ ] **Fold accents in `normalize_answer` (measure in thread J2)** — "Molière" and "moliere" count as different answers, so popular names score too low. Measured 2026-12-29 on the season 1-41 clues: 435 answers are split this way (5,323 clues; 1,380 of them under a less common spelling). Fixing it changes scores, so quantify it first.
+
+- [x] **Strip the TSV's `\"` from answers** — `normalize_answer` strips the escape and folds accents (live 2026-12-29). Card text is unchanged on cards imported before that date.
 
 - [ ] **Consolidate "Other" subject** — currently 3,875 categories land in `Other` (mostly obscure one-off categories). Null out their `sub_category` so they fall back to answer-only scoring rather than dragging down the Other subject percentile.
 
-- [ ] **Season 42 gap** — jwolle1 dataset ends July 2025. When Season 42 data becomes available, re-run `update_collection.py` and re-score.
+- [x] **Season 42 import (thread J2)** — `combined_season1-42.tsv`, published 2026-07-24.
+  - Live 2026-12-29 (restore point `collection.anki2.pre-import-20261229-141005`): `update_collection NEW.tsv --live-db DB --previous-tsv OLD` adds 14,179 clues (new in the 42 release and not in the deck); 1,695 new categories classified. With the backslash and accent fixes (both now in `normalize_answer`, accepted by the user) 25,308 existing cards change tier; 310,329,344 bytes after VACUUM.
+  - The deck lacks about 128,750 clues from 1984–2019 that the dataset has (1,493 air dates are absent altogether). About 110 MB: they do not fit under the AnkiWeb ceiling.
+
+- [ ] **New-card order (thread J4, waits for J2 and J1)** — measured 2026-12-29 on a copy, next 1,500 new cards: 40% repeat an answer already seen or earlier in the queue, and 14% are `low`/`rare`. Re-running `study_optimizer.py` as it is gives 32% and 0%, but the new answers then cover fewer 2020+ clues (3,722 against 4,855). One card per unseen answer covers 12,162, at the cost of the same-category groups. "Covers" counts how often those answers were the response in 2020+ clues.
 
 ### Study Experience
 

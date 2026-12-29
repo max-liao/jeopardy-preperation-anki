@@ -10,12 +10,16 @@ Where a fact is inferred rather than observed it is marked *(inferred)*; where i
 | --- | --- |
 | Anki GUI | **26.9.2** (`prefs21.db` `last_run_version = 260902`; `/usr/local/share/anki/app_packages/anki-26.9.2.dist-info`). `/usr/local/bin/anki` is the launcher. |
 | Stale launcher venv | `~/.local/share/AnkiProgramFiles/.venv` holds pylib **25.9.4** — ignore it; do not use it as evidence for 26.9.2 behaviour |
-| Profile | `~/.local/share/Anki2/User 1/` (`collection.anki2`, `collection.media/`, `backups/`) |
+| Profile | `~/.local/share/Anki2/Max/` (`collection.anki2`, `collection.media/`, `backups/`) |
 | Collection schema | ver 18 (modern: decks/notetypes/fields in dedicated tables; the `col` JSON columns are empty) |
 | Sync | AnkiWeb, `autoSync` on, `syncKey` set (sync22.ankiweb.net). Sync state was clean (0 rows with `usn = -1`) |
 | Collection size | 299,900,928 bytes vs AnkiWeb's 314,572,800-byte ceiling (≈14.7 MB headroom) |
 | Python | 3.12 (`requires-python = "==3.12.*"`); `.pdm-python` points at the **shared** `/home/max/Documents/Clara/.venv` |
 | Add-ons | AwesomeTTS (1436550454), AnkiConnect (2055492159), Review Heatmap, Large and Colorful Buttons, Button Colours Good Again, Mini Format Pack, True Retention |
+
+**Profile renamed (seen 2026-12-29):** the live profile was `User 1`; it is now **`Max`**. Repo paths and commands were updated the same day.
+
+**AnkiConnect `loadProfile` can quit Anki (seen once, 2026-12-29):** `Max` → `SmokeTest` worked; `SmokeTest` → `Max` closed the profile and then the whole app. Switch profiles by hand with File > Switch Profile.
 
 ## Decks, note types, presets
 
@@ -41,6 +45,8 @@ Where a fact is inferred rather than observed it is marked *(inferred)*; where i
 - Live flags: 9 orange + 1 green, all in 中文; no blue.
 
 ## AnkiConnect (as installed, read from source)
+
+**The add-on was updated after these notes (files dated 2026-11-26): the line numbers below are stale.** Re-read from source on 2026-12-29, and smoke-tested the same day on a scratch profile (`decks/language/smoke_test.py`: find, info, tags, media, field write, flag, selected note): actions now live mainly in `legacy.py` and `services.py`; writes save open editors first and can be refused with `editorConflict` or `busy`; `setSpecificValueOfCard` with `flags` takes only 0-7 and keeps the upper bits; `cardsInfo` accepts `fields` to skip rendering; a missing card or note comes back as `{}`. The undo and editor-hazard statements below have not been re-checked.
 
 Location: `~/.local/share/Anki2/addons21/2055492159/`. Config: `webBindAddress 127.0.0.1`, `webBindPort 8765`, `apiKey null`, CORS list `["http://localhost"]`. Line numbers refer to `__init__.py`.
 
@@ -92,8 +98,8 @@ Not all of these affect the language tooling; they are recorded so they are not 
 3. **`configure_deck_options.py` without `--preset` rewrites every preset** with Jeopardy step timings. *(Proposed: make `--preset` required.)*
 4. **Hierarchy separator.** Anki stores hierarchical `decks.name` with `\x1f`; `::` is display only. `archive_dead_cards.py:289` inserts a literal `"Jeopardy Smart Prep::Archive"`. Any deck created/renamed via SQL must use `\x1f`. (One reason the language decks are grouped by repo folder, not by Anki parent deck.)
 5. **Name-keyed deck lookups** (`archive_dead_cards.py`, `study_optimizer.py:203`, `consolidate_decks.py:79-80`, `smart_prep.py:1013,1208` with `LIKE '%Jeopardy%'`) would break if a deck were reparented. `get_deck_id` (`jeopardy_db_helpers.py:182-222`) defaults to `"Jeopardy"`, falls back to a substring match, then to the first non-default deck — a typo would silently target the wrong deck.
-6. **`field_checksum` (`jeopardy_db_helpers.py:621`) does not match Anki's `csum` for HTML-rich fields**: it matched 2,130 of 5,409 language notes; an emulation that keeps `<img src>` filenames and unescapes entities matched 5,031. `update_collection.py:178` also stores a raw `sfld`. Irrelevant when Anki itself does the write (AnkiConnect), fatal for raw SQL edits of Front.
-7. `update_collection.py:185,204` writes `mod` in milliseconds; live `notes.mod`/`cards.mod` are seconds (`col.mod`/`col.scm` are ms). `smart_prep.apply_scores_and_tags` (`:885`) writes `flds`/`tags` with no `mod`/`usn` and relies on the `col.scm` bump to force a full sync.
+6. **`field_checksum` (`jeopardy_db_helpers.py:621`) does not match Anki's `csum` for HTML-rich fields**: it matched 2,130 of 5,409 language notes; an emulation that keeps `<img src>` filenames and unescapes entities matched 5,031. Irrelevant when Anki itself does the write (AnkiConnect), fatal for raw SQL edits of Front.
+7. `update_collection.py` wrote `mod` in milliseconds until 2026-12-29 (fixed); live `notes.mod`/`cards.mod` are seconds (`col.mod`/`col.scm` are ms). `smart_prep.apply_scores_and_tags` (`:885`) writes `flds`/`tags` with no `mod`/`usn` and relies on the `col.scm` bump to force a full sync.
 8. **`verify_refresh.py` is bound to Jeopardy** (`JEOPARDY_NOTETYPE_ID`, line 25) and fingerprints every non-Jeopardy note and every `cards` column including `flags` — any language edit between `snapshot` and `compare` reports CHANGED.
 9. **Single overwritten backup.** Seven scripts copy `shutil.copy2(db, db + ".bak")` (overwritten on every run); `copy2` copies neither `-wal` nor `-shm`. `require_anki_closed` scans `/proc/*/fd` (Linux-only) and must be called *before* `connect_anki`. `study_optimizer.py` has only the weaker WAL check.
 10. No script copies media into `collection.media`; `pack_apkg` writes an empty media manifest.

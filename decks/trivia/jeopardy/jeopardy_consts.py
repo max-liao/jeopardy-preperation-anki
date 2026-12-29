@@ -158,6 +158,18 @@ TSV_ANSWER: Final[str] = "answer"  # the clue shown -> Anki Question field
 TSV_QUESTION: Final[str] = "question"  # the response -> Anki Answer field
 TSV_AIR_DATE: Final[str] = "air_date"
 TSV_NOTES: Final[str] = "notes"
+# The dataset writes a leading or trailing quote as \"
+TSV_ESCAPED_QUOTE: Final[str] = '\\"'
+# Letters Unicode decomposition leaves whole, for accent folding
+UNDECOMPOSED_LETTERS: Final[dict[str, str]] = {
+    "ø": "o",
+    "đ": "d",
+    "ł": "l",
+    "æ": "ae",
+    "œ": "oe",
+}
+# Restore point the importer writes beside a live collection before changing it
+IMPORT_BACKUP_SUFFIX: Final[str] = ".pre-import-"
 
 # Anki round name (field 3) for the Final Jeopardy round. Its one clue/day is
 # handled specially in study_optimizer.py: pulled out of the day's category
@@ -266,7 +278,7 @@ PERF_STRONG_THRESHOLD: Final[float] = 0.80
 PRIOR_ACCURACY: Final[float] = 0.70
 PRIOR_WEIGHT: Final[int] = 5
 MIN_REVIEWS_FOR_CARD_PERF: Final[int] = 3
-ANKI_COLLECTION_PATH: Final[str] = "~/.local/share/Anki2/User 1/collection.anki2"
+ANKI_COLLECTION_PATH: Final[str] = "~/.local/share/Anki2/Max/collection.anki2"
 
 # --- Deck options (deck_config table) ------------------------------------
 # Field numbers below are for the `config` BLOB column of the `deck_config`

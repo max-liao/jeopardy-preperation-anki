@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-"""Update Anki Jeopardy collection with post-2019 clues from jwolle1 dataset.
+"""Add clues from a jwolle1 TSV release to the Jeopardy deck.
 
-Merges TSV clues (2020-2025) into existing .colpkg, avoiding duplicates.
-Creates new notes and cards for imported clues.
+Two modes, both creating new notes and cards:
+
+  python -m decks.trivia.jeopardy.update_collection NEW.tsv --live-db DB \\
+      --previous-tsv OLD.tsv [--dry-run]
+      adds to a collection.anki2 the clues NEW has that OLD and the deck lack
+      (Anki must be closed)
+
+  python -m decks.trivia.jeopardy.update_collection NEW.tsv SOURCE.colpkg OUT.colpkg
+      merges every clue aired after --cutoff-date into a .colpkg
 """
 
 import argparse
 import csv
 import logging
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -16,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from decks.trivia.jeopardy.jeopardy_consts import (
+    IMPORT_BACKUP_SUFFIX,
     JEOPARDY_NOTETYPE_ID,
     ROUND_CODE_TO_NAME,
     TOTAL_FIELDS,
@@ -38,7 +47,10 @@ from decks.trivia.jeopardy.jeopardy_db_helpers import (
     get_next_id,
     pack_fields,
     repack_colpkg,
+    require_anki_closed,
+    strip_html_media,
 )
+from decks.trivia.jeopardy.jeopardy_import_helpers import DeckIndex, select_new_clues
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,37 +76,29 @@ def normalize_round(tsv_round: str) -> str:
     return ROUND_CODE_TO_NAME.get(code, code)
 
 
-def parse_tsv_clues(tsv_path: Path, cutoff_date: str) -> list[dict[str, Any]]:
-    """Parse TSV file and filter to clues after cutoff date.
+def read_tsv(tsv_path: Path) -> list[dict[str, str]]:
+    """Read every row of a jwolle1 TSV.
 
     Args:
-        tsv_path: Path to combined_season1-41.tsv
-        cutoff_date: Minimum air date (YYYY-MM-DD format, inclusive)
+        tsv_path: Path to a combined_season1-N.tsv
 
     Returns:
         List of clue dicts with TSV columns
+
+    Raises:
+        ValueError: If the file has no rows
     """
     # Some clue/answer fields are long; lift csv's default field-size cap.
     csv.field_size_limit(10 * 1024 * 1024)
 
-    clues: list[dict[str, Any]] = []
     with open(tsv_path, encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        if reader.fieldnames is None:
-            raise ValueError("TSV has no header row")
-
-        for row in reader:
-            air_date = row.get(TSV_AIR_DATE, "")
-            # Strictly after the cutoff: the existing collection already covers
-            # everything up to and including cutoff_date, so `>` avoids dupes.
-            if air_date > cutoff_date:
-                clues.append(row)
-
-    logger.info(f"Parsed {len(clues)} clues from {tsv_path} (after {cutoff_date})")
-    return clues
+        rows: list[dict[str, str]] = list(csv.DictReader(f, delimiter="\t"))
+    if not rows:
+        raise ValueError(f"No rows in {tsv_path}")
+    return rows
 
 
-def clue_to_note_fields(clue: dict[str, Any]) -> list[str]:
+def clue_to_note_fields(clue: dict[str, str]) -> list[str]:
     """Convert TSV clue to Anki note fields.
 
     Args:
@@ -141,7 +145,7 @@ def clue_to_note_fields(clue: dict[str, Any]) -> list[str]:
 
 def insert_clues(
     conn: sqlite3.Connection,
-    clues: list[dict[str, Any]],
+    clues: list[dict[str, str]],
     deck_id: int,
 ) -> int:
     """Insert clues as notes and cards into database.
@@ -163,8 +167,9 @@ def insert_clues(
     max_new_due = get_max_new_due(conn)
     next_due = max_new_due + 1
 
-    # Current time in milliseconds
+    # Note and card `mod` are seconds; the collection's is milliseconds
     now_ms = int(time.time() * 1000)
+    now_secs = now_ms // 1000
 
     # Prepare bulk insert data
     note_rows: list[tuple[Any, ...]] = []
@@ -175,14 +180,14 @@ def insert_clues(
         note_id = next_note_id + i
         fields = clue_to_note_fields(clue)
         flds = pack_fields(fields)
-        sort_field = fields[0]  # sfld = first field (Show number), per notetype
+        sort_field = strip_html_media(fields[0])  # Show number
 
         note_rows.append(
             (
                 note_id,  # id
                 f"jio-{now_ms}-{i}",  # guid — unique across the collection
                 JEOPARDY_NOTETYPE_ID,  # mid (model/notetype ID)
-                now_ms,  # mod (modification timestamp)
+                now_secs,  # mod (modification timestamp)
                 -1,  # usn (review sync state)
                 "",  # tags (will be added by smart_prep.py)
                 flds,  # flds (field data)
@@ -201,7 +206,7 @@ def insert_clues(
                 note_id,  # nid (note ID)
                 deck_id,  # did (deck ID)
                 0,  # ord (template ordinal — single Jeopardy template)
-                now_ms,  # mod
+                now_secs,  # mod
                 -1,  # usn
                 0,  # type (0=new)
                 0,  # queue (0=new)
@@ -214,7 +219,7 @@ def insert_clues(
                 0,  # odue (original due)
                 0,  # odid (original deck)
                 0,  # flags
-                "",  # data
+                "{}",  # data
             )
         )
 
@@ -233,78 +238,110 @@ def insert_clues(
         card_rows,
     )
 
+    cursor.execute("UPDATE col SET mod = ?", (now_ms,))
     conn.commit()
     logger.info(f"Inserted {len(clues)} notes and cards")
     return len(clues)
 
 
+def import_into_live_db(
+    db_path: Path, tsv_path: Path, previous_tsv: Path, dry_run: bool
+) -> None:
+    """Add to a live collection the clues that are new in `tsv_path`.
+
+    Args:
+        db_path: collection.anki2 (Anki must be closed)
+        tsv_path: the new release
+        previous_tsv: the release the deck was last built from
+        dry_run: report the count and write nothing
+    """
+    require_anki_closed(db_path)
+    conn = connect_anki(db_path)
+    try:
+        deck_id = get_deck_id(conn)
+        clues = select_new_clues(
+            read_tsv(tsv_path), read_tsv(previous_tsv), DeckIndex(conn)
+        )
+        if not clues:
+            logger.warning("Nothing to import: the deck already has every new clue")
+            return
+        dates = sorted(clue[TSV_AIR_DATE] for clue in clues)
+        logger.info(f"{len(clues):,} new clues, aired {dates[0]} to {dates[-1]}")
+        if dry_run:
+            logger.info("Dry run; nothing written")
+            return
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        backup = db_path.with_name(db_path.name + IMPORT_BACKUP_SUFFIX + stamp)
+        shutil.copy2(db_path, backup)
+        logger.info(f"Restore point: {backup}")
+        insert_clues(conn, clues, deck_id)
+    finally:
+        conn.close()
+
+
+def merge_into_colpkg(
+    source_path: Path, tsv_path: Path, output_path: Path, cutoff_date: str
+) -> None:
+    """Add every clue aired after `cutoff_date` to a .colpkg."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        tmp_path = Path(tmpdir)
+
+        logger.info(f"Extracting {source_path}")
+        db_path = extract_colpkg(source_path, tmp_path)
+        conn = connect_anki(db_path)
+        deck_id = get_deck_id(conn)
+        logger.info(f"Using deck ID: {deck_id}")
+
+        # Strictly after the cutoff: the collection covers everything up to it.
+        clues = [c for c in read_tsv(tsv_path) if c[TSV_AIR_DATE] > cutoff_date]
+        if not clues:
+            logger.warning(f"No clues found after {cutoff_date}")
+            sys.exit(1)
+
+        logger.info(f"Inserting {len(clues)} clues")
+        count = insert_clues(conn, clues, deck_id)
+        conn.close()
+
+        logger.info(f"Repacking to {output_path}")
+        repack_colpkg(db_path, tmp_path / "extract", output_path)
+        logger.info(f"✓ Success! Added {count} notes ({cutoff_date} onwards)")
+
+
 def main() -> None:
     """Main entry point."""
-    parser = argparse.ArgumentParser(
-        description="Merge post-2019 Jeopardy clues into existing collection"
-    )
-    parser.add_argument("source", help="Source .colpkg file")
-    parser.add_argument("tsv", help="TSV clue file (combined_season1-41.tsv)")
-    parser.add_argument("output", help="Output .colpkg file")
+    parser = argparse.ArgumentParser(description="Add new Jeopardy clues to the deck")
+    parser.add_argument("tsv", help="New TSV release (combined_season1-N.tsv)")
+    parser.add_argument("source", nargs="?", help="Source .colpkg file")
+    parser.add_argument("output", nargs="?", help="Output .colpkg file")
+    parser.add_argument("--live-db", help="collection.anki2 to add to (Anki closed)")
+    parser.add_argument("--previous-tsv", help="Release the deck was last built from")
+    parser.add_argument("--dry-run", action="store_true", help="Count only")
     parser.add_argument(
         "--cutoff-date",
         default="2019-06-06",
-        help="Minimum air date to import (YYYY-MM-DD, default: 2019-06-06)",
+        help=".colpkg mode: import clues aired after this date (default: 2019-06-06)",
     )
-
     args = parser.parse_args()
 
-    source_path = Path(args.source)
-    tsv_path = Path(args.tsv)
-    output_path = Path(args.output)
+    if args.live_db:
+        if not args.previous_tsv or args.source:
+            parser.error("--live-db takes --previous-tsv and no .colpkg paths")
+        inputs = [args.live_db, args.tsv, args.previous_tsv]
+    else:
+        if not args.source or not args.output:
+            parser.error("give --live-db, or a source and output .colpkg")
+        inputs = [args.source, args.tsv]
 
-    if not source_path.exists():
-        logger.error(f"Source file not found: {source_path}")
-        sys.exit(1)
+    paths = [Path(name).expanduser().resolve() for name in inputs]
+    for path in paths:
+        if not path.exists():
+            logger.error(f"File not found: {path}")
+            sys.exit(1)
 
-    if not tsv_path.exists():
-        logger.error(f"TSV file not found: {tsv_path}")
-        sys.exit(1)
-
-    try:
-        # Temporary directory for extraction
-        with tempfile.TemporaryDirectory() as tmpdir:
-            tmp_path = Path(tmpdir)
-
-            logger.info(f"Extracting {source_path}")
-            db_path = extract_colpkg(source_path, tmp_path)
-
-            logger.info(f"Opening database at {db_path}")
-            conn = connect_anki(db_path)
-
-            # Get deck ID
-            deck_id = get_deck_id(conn)
-            logger.info(f"Using deck ID: {deck_id}")
-
-            # Parse TSV
-            logger.info(f"Parsing {tsv_path}")
-            clues = parse_tsv_clues(tsv_path, args.cutoff_date)
-
-            if not clues:
-                logger.warning(f"No clues found after {args.cutoff_date}")
-                sys.exit(1)
-
-            # Insert clues
-            logger.info(f"Inserting {len(clues)} clues")
-            count = insert_clues(conn, clues, deck_id)
-
-            conn.close()
-
-            # Repack
-            extract_dir = tmp_path / "extract"
-            logger.info(f"Repacking to {output_path}")
-            repack_colpkg(db_path, extract_dir, output_path)
-
-            logger.info(f"✓ Success! Added {count} notes ({args.cutoff_date} onwards)")
-
-    except Exception as e:
-        logger.exception(f"Error: {e}")
-        sys.exit(1)
+    if args.live_db:
+        import_into_live_db(paths[0], paths[1], paths[2], args.dry_run)
+    else:
+        merge_into_colpkg(paths[0], paths[1], Path(args.output), args.cutoff_date)
 
 
 if __name__ == "__main__":

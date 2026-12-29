@@ -1,0 +1,1 @@
+"""The Français deck."""

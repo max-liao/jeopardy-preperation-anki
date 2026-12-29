@@ -2,7 +2,7 @@
 
 Automation for the three language decks in the live Anki collection: **Français**, **Español**, **中文**. You flag cards in Anki; a script proposes the edit; you review; it applies and clears the flag.
 
-> **Status: design approved 2026-09-25; docs and the repo restructure are done, no language code written yet.** This document is the spec and the decision log. It is updated as the design changes. Roadmap at the bottom.
+> **Status: design approved 2026-09-25; the shared client, parser and plan/apply/revert core are built and tested offline; they passed the smoke test on a scratch profile. Slice A (blue audio, Français and Español) was built and rehearsed there on 2026-12-29; nothing has been written to the real collection.** This document is the spec and the decision log. It is updated as the design changes. Roadmap at the bottom.
 
 Related: [`docs/ANKI_NOTES.md`](../../docs/ANKI_NOTES.md) (collection and AnkiConnect facts) · [`decks/trivia/`](../trivia/TRIVIA_DECKS.md) (Jeopardy and US Presidents, a different family with its own pipeline).
 
@@ -29,7 +29,7 @@ sync Anki ──► flag cards in Anki ──► plan ──► inspect report.h
  (pull phone-set flags)                        (--reject/--approve)     (│ revert if unhappy)
 ```
 
-Planned commands (`python -m decks.language <command>`):
+Commands (`python -m decks.language <command>`, Anki open). Built: `status`, `plan --need audio`, `apply`, `revert`; the rest is planned.
 
 | Command | Effect |
 | --- | --- |
@@ -52,12 +52,14 @@ Per card, in this order:
 2. Append `before` + intended `after` to `runs/<id>/journal.jsonl` **before** writing.
 3. Store media; `updateNoteFields`; read the note back and compare (NFC-normalised) to the intended text.
 4. Remove the `needs-review` tag if present.
-5. **Clear the flag last**, as its own call: `(raw & ~7) | n`, result checked.
+5. **Clear the flag last**, as its own call: pass the user flag `0` to `setSpecificValueOfCard` (it accepts 0-7 and Anki keeps the upper bits itself), result checked and read back.
 6. Journal `committed`.
 
 A crash before step 5 leaves the flag set; the next run classifies the card `complete-clear-flag-only` (needs approval, never cleared silently). On failure the card **keeps its flag and gains the tag `needs-review`**; queries exclude that tag unless `--include-needs-review`.
 
 **Restore story.** AnkiConnect writes bypass Anki's undo. The journal is the per-run undo: `revert` restores a note only if its current fields still equal the journaled `after` (otherwise it reports "edited since apply") and reverts tags as a delta. Added media files stay (harmless). As a coarse safety net, `apply` requires a fresh Anki auto-backup (newest `User 1/backups/*.colpkg` younger than N hours) or `--i-have-a-backup`. A `.colpkg` restore replaces the *whole* collection, Jeopardy work included.
+
+**As built (2026-12-29).** `apply` takes the backup age limit and the size headroom from its caller; the age `N` is not decided yet. A `failed` edit whose fields did land is also offered as `complete-clear-flag-only`. An unanswered request aborts the run, leaving the journal's `intent` line. `apply` refuses when Anki's newest auto-backup is more than **1 hour** old (the user, 2026-12-29: in use, backups were 35-41 minutes apart); File > Create Backup or `--i-have-a-backup` gets past it. `plan` writes `plan.json` and `report.html`, downloads into `data/audio_cache/` and stages clips in the run folder; a clip already in Anki's media folder is only referenced. A refusal or silence from Google stops `plan`; a single reply that is not audio skips that card. The parser has no pinyin token: that needs the syllable inventory of Slice B.
 
 **Why not AnkiConnect `exportPackage` as the backup:** it blanks flags on export, an import only overwrites notes older than the export, it skips deck id 1 (= Français), and it runs synchronously on the GUI thread.
 
@@ -71,7 +73,7 @@ A crash before step 5 leaves the flag set; the next run classifies the card `com
 
 | Option | Verdict |
 | --- | --- |
-| **A. AnkiConnect, Anki open** | **Primary.** Flag → run → results appear; GUI write path. Needs a smoke test on Anki 26.9.2 first (not yet run there). |
+| **A. AnkiConnect, Anki open** | **Primary.** Flag → run → results appear; GUI write path. Smoke test passed 2026-12-29. |
 | C. Headless `anki` pylib, Anki closed | **Documented fallback, not built.** Wheel `anki==26.9.2` exists (cp310-abi3, manylinux_2_35); pin to the GUI's version — a newer library risks `FileTooNew`. Cannot open a collection the GUI holds. |
 | B. Raw SQLite, Anki closed | **Rejected for note edits.** The repo's Jeopardy scripts do this, but `field_checksum` matches Anki's `csum` on only 2,130 of 5,409 language notes (HTML-rich fields), some writers skip `mod`/`usn`, and it bypasses tag registration. Read-only `mode=ro&immutable=1` is fine for diagnostics **only while Anki is closed**. |
 
@@ -135,6 +137,7 @@ Token vocabulary used by the parser: `S` `[sound:…]`, `T` text, `I` `<img>`, `
 - **Service/voices.** AwesomeTTS is configured with three Google Translate presets: `zh-CN`, `fr`, `es`, speed 1.0, hashed filenames (`config.db`). Voices in use: zh-CN 1,793 Chinese notes, zh-TW 467 (mostly 2021-22), zh-Hans 15.
 - **Request.** `GET https://translate.google.com/translate_tts` with `ie=UTF-8`, `q=<chunk>`, `tl=<voice>`, `total=<n>`, `idx=<i>`, `ttsspeed=1.0`, `textlen=<len>`, `client=tw-ob`. Chunks ≤100 characters (split at `.?!。`, then `,;:、`, then space, then `-`); chunk MP3s are concatenated byte-for-byte. Accepted only if `Content-Type: audio/mpeg` and each chunk ≥1024 bytes. Output today: MPEG-2 Layer III, 24 kHz, mono, 64 kb/s.
 - **Filename.** `google-<h[:8]>-<h[8:16]>-<h[16:24]>-<h[24:32]>-<h[32:]>.mp3` where `h = sha1(f"{text}/google/speed=1.0;voice={code}")` (options sorted by key, `k=v` joined by `;`). Example: 悬崖 with `zh-CN` → `google-8ca9f33a-3e27a639-df013ab6-f3e5ffb2-83ac0a61.mp3`. Reproduces for ≈1,180 of 1,439 single-sound French cards, 144 of 157 Spanish and ≈1,500 zh-CN Chinese notes (misses are mostly foreign-named files or text edited after generation).
+- **Older form.** Clips from 2019 hash `{text}/google/voice={code}`, with no `speed`. With both forms the names reproduce for 1,545 of 1,619 single-clip French cards and 152 of 158 Spanish (2026-12-29); `status` recognises both, new clips use the current one.
 - **The name is derived from the text, not the bytes**, and Google's audio drifts over time (today's clip for a word differs byte-wise from last year's). So: cache the MP3 keyed by that name, check the media folder first, and always use the name `storeMediaFile` *returns* (Anki renames on collision — the origin of 44 `…-<sha1>.mp3` files).
 - **Text spoken.** AwesomeTTS' parenthesis/bracket/brace stripping is **off**, yet the data shows Chinese pinyin was never spoken: for recent Chinese cards 353 of 379 hashes match **line 1 (the CJK headword) only**; for French/Spanish 1,180/1,439 and 144/157 match the whole single-line Back. Example sentences are silent (only ≈20 French and 2 Spanish cards carry a second, sentence-level sound). So the workflow was: audio while Back held only the headword; pinyin added afterwards.
 - **Insertion.** All audio came from AwesomeTTS' per-note editor dialog, which appends ` [sound:x]` (with a space) to the field. The mass generator has never completed a run here.
@@ -242,13 +245,14 @@ decks/language/
   __main__.py           CLI (logging.basicConfig only here)
   language_consts.py / language_types.py / language_helpers.py
   engine/               parse, render (offset splice), plan/apply/revert, journal
-  audio/  context/  images/
-  french/  spanish/  chinese/   per-language profile
+  audio/                Google engine, cache, proposer (context/ and images/ to come)
+  report.py  status.py
+  french/  spanish/     per-language profile (chinese/ to come)
   data/  runs/          gitignored: downloads, indexes, page caches; plans, journals, staged media
   tests/                unittest.TestCase, in-memory FakeBackend
 ```
 
-Conventions (from `coding-requirements.md`): strict typing (`mypy --strict`, no `Any`, no `# type: ignore` — vendor `.pyi` into `stubs/`), constants in `*_consts.py`, types in `*_types.py`, pure logic in `*_helpers.py`, no function-scoped imports, `logging` not `print`, AnkiConnect replies parsed into `TypedDict`s by validating parsers, action names and query templates as constants. Tests only for pure logic. **The parser inserts by offset splice** (before the line's terminating `<br>`/`</div>`), never parse-then-reserialise, so untouched HTML stays byte-identical; its gate is `render(parse(x)) == x` for all 5,409 notes.
+Conventions (from `coding-requirements.md`): strict typing (`mypy --strict`, no `Any`, no `# type: ignore` — vendor `.pyi` into `stubs/`), constants in `*_consts.py`, types in `*_types.py`, pure logic in `*_helpers.py`, no function-scoped imports, `logging` not `print`, AnkiConnect replies parsed into `TypedDict`s by validating parsers, action names and query templates as constants. Tests only for pure logic. **The parser inserts by offset splice** (before the line's terminating `<br>`/`</div>`), never parse-then-reserialise, so untouched HTML stays byte-identical; its gate is `render(parse(x)) == x` for every note (`python -m decks.language.roundtrip_gate --db <scratch copy>`; 5,488 of 5,488 on 2026-12-29).
 
 Dependencies (PDM only; declared in `[project.optional-dependencies]`): stdlib covers AnkiConnect, Google TTS, bz2/TSV parsing, CEDICT, the review server and the `claude` subprocess. New: `pillow`, `pypinyin` (vendored `.pyi`), and `pytest`. **Never `pdm add`/`pdm sync` against the shared `Clara/.venv`** that `.pdm-python` currently points at — create a project venv first (see Step 0 in the plan). Secrets (`SERPER_API_KEY`, Openverse OAuth id/secret) come from environment variables only and are redacted from logs and `plan.json`.
 
@@ -289,10 +293,10 @@ Dependencies (PDM only; declared in `[project.optional-dependencies]`): stdlib c
 - [x] Discovery (read-only): collection, add-ons, AwesomeTTS internals, sources, images
 - [x] Plan approved
 - [x] Phase 0 — docs (this file, `docs/ANKI_NOTES.md`, root README, `decks/trivia/README.md`) — 2026-09-25
-- [ ] Step 0 — AnkiConnect smoke test on a scratch profile with no sync key; dedicated project venv (needs the user)
+- [x] Step 0 — `python -m decks.language.smoke_test` passed on the `SmokeTest` profile, 2026-12-29: plan, tags, media, field write, flag clear, revert, and the skip for a note selected in the Browser. Not exercised: the skip for a card being reviewed
 - [x] Phase 1 — restructure into `decks/trivia/*` and `decks/language/*` — 2026-09-25 (working tree only, not committed; `--analysis-only` output byte-identical to before, mypy 27/ruff 3/125 tests unchanged)
-- [ ] Phase 2 — `anki_common` client, parser/renderer (100 % byte-exact round-trip), plan/apply/revert core
-- [ ] Slice A — blue audio for Français + Español
+- [x] Phase 2 — `anki_common` client, parser/renderer (gate: 5,488 of 5,488 notes byte-exact), plan/apply/revert/journal, `unittest` tests — 2026-12-29 (not committed)
+- [x] Slice A — blue audio for Français + Español — 2026-12-29 (not committed): plan, apply and revert through the CLI on `SmokeTest`. No card was flagged blue on the live profile, so nothing was planned there
 - [ ] Slice B — Chinese pinyin + audio (CC-CEDICT)
 - [ ] Slice C — orange context (the 9 orange Chinese cards first)
 - [ ] Slice D — green images (100-card dry run first)

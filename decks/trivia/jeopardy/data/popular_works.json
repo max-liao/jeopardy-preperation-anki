@@ -1,0 +1,2512 @@
+{
+ "source": "combined_season1-42.tsv",
+ "since": 2015,
+ "names": [
+  {
+   "name": "Carmen",
+   "type": "opera",
+   "aliases": [],
+   "context_aliases": [
+    "Carmen"
+   ],
+   "since_2015": 19,
+   "total": 79,
+   "mentions": 61,
+   "rank": 1
+  },
+  {
+   "name": "Madama Butterfly",
+   "type": "opera",
+   "aliases": [
+    "Madama Butterfly",
+    "Madame Butterfly"
+   ],
+   "context_aliases": [],
+   "since_2015": 18,
+   "total": 61,
+   "mentions": 21,
+   "rank": 2
+  },
+  {
+   "name": "La Bohème",
+   "type": "opera",
+   "aliases": [
+    "La Bohème"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 46,
+   "mentions": 33,
+   "rank": 3
+  },
+  {
+   "name": "Aida",
+   "type": "opera",
+   "aliases": [
+    "Aida"
+   ],
+   "context_aliases": [],
+   "since_2015": 15,
+   "total": 65,
+   "mentions": 37,
+   "rank": 4
+  },
+  {
+   "name": "Hansel and Gretel",
+   "type": "opera",
+   "aliases": [
+    "Hansel & Gretel"
+   ],
+   "context_aliases": [
+    "Hansel and Gretel"
+   ],
+   "since_2015": 13,
+   "total": 60,
+   "mentions": 29,
+   "rank": 5
+  },
+  {
+   "name": "Salome",
+   "type": "opera",
+   "aliases": [
+    "Salome"
+   ],
+   "context_aliases": [],
+   "since_2015": 12,
+   "total": 43,
+   "mentions": 30,
+   "angles": [
+    "strauss",
+    "^(?!.*(strauss|opera)).*(wilde|one-act)"
+   ],
+   "rank": 6
+  },
+  {
+   "name": "Pagliacci",
+   "type": "opera",
+   "aliases": [
+    "Pagliacci",
+    "I Pagliacci"
+   ],
+   "context_aliases": [],
+   "since_2015": 12,
+   "total": 40,
+   "mentions": 23,
+   "rank": 7
+  },
+  {
+   "name": "The Magic Flute",
+   "type": "opera",
+   "aliases": [
+    "The Magic Flute",
+    "Die Zauberflöte"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 29,
+   "mentions": 18,
+   "rank": 8
+  },
+  {
+   "name": "Don Giovanni",
+   "type": "opera",
+   "aliases": [
+    "Don Giovanni"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 18,
+   "mentions": 38,
+   "rank": 9
+  },
+  {
+   "name": "Porgy and Bess",
+   "type": "opera",
+   "aliases": [
+    "Porgy and Bess",
+    "Porgy & Bess"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 37,
+   "mentions": 38,
+   "rank": 10
+  },
+  {
+   "name": "William Tell",
+   "type": "opera",
+   "aliases": [],
+   "context_aliases": [
+    "William Tell"
+   ],
+   "since_2015": 8,
+   "total": 36,
+   "mentions": 38,
+   "rank": 11
+  },
+  {
+   "name": "The Marriage of Figaro",
+   "type": "opera",
+   "aliases": [
+    "The Marriage of Figaro",
+    "Le Nozze di Figaro"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 20,
+   "mentions": 14,
+   "rank": 12
+  },
+  {
+   "name": "Turandot",
+   "type": "opera",
+   "aliases": [
+    "Turandot"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 17,
+   "mentions": 23,
+   "rank": 13
+  },
+  {
+   "name": "Rigoletto",
+   "type": "opera",
+   "aliases": [
+    "Rigoletto"
+   ],
+   "context_aliases": [],
+   "since_2015": 7,
+   "total": 29,
+   "mentions": 29,
+   "rank": 14
+  },
+  {
+   "name": "H.M.S. Pinafore",
+   "type": "opera",
+   "aliases": [
+    "HMS Pinafore"
+   ],
+   "context_aliases": [
+    "H.M.S. Pinafore"
+   ],
+   "since_2015": 7,
+   "total": 24,
+   "mentions": 8,
+   "rank": 15
+  },
+  {
+   "name": "The Barber of Seville",
+   "type": "opera",
+   "aliases": [
+    "The Barber of Seville"
+   ],
+   "context_aliases": [],
+   "since_2015": 7,
+   "total": 24,
+   "mentions": 18,
+   "rank": 16
+  },
+  {
+   "name": "The Pirates of Penzance",
+   "type": "opera",
+   "aliases": [
+    "The Pirates of Penzance"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 29,
+   "mentions": 8,
+   "rank": 17
+  },
+  {
+   "name": "La Traviata",
+   "type": "opera",
+   "aliases": [
+    "La Traviata"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 22,
+   "mentions": 24,
+   "rank": 18
+  },
+  {
+   "name": "Fidelio",
+   "type": "opera",
+   "aliases": [
+    "Fidelio"
+   ],
+   "context_aliases": [],
+   "since_2015": 5,
+   "total": 27,
+   "mentions": 11,
+   "rank": 19
+  },
+  {
+   "name": "Tosca",
+   "type": "opera",
+   "aliases": [
+    "Tosca"
+   ],
+   "context_aliases": [],
+   "since_2015": 5,
+   "total": 14,
+   "mentions": 26,
+   "rank": 20
+  },
+  {
+   "name": "Parsifal",
+   "type": "opera",
+   "aliases": [
+    "Parsifal"
+   ],
+   "context_aliases": [],
+   "since_2015": 5,
+   "total": 12,
+   "mentions": 27,
+   "rank": 21
+  },
+  {
+   "name": "Boris Godunov",
+   "type": "opera",
+   "aliases": [
+    "Boris Godunov"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 19,
+   "mentions": 26,
+   "rank": 22
+  },
+  {
+   "name": "Lohengrin",
+   "type": "opera",
+   "aliases": [
+    "Lohengrin"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 19,
+   "mentions": 23,
+   "rank": 23
+  },
+  {
+   "name": "Falstaff",
+   "type": "opera",
+   "aliases": [],
+   "context_aliases": [
+    "Falstaff"
+   ],
+   "since_2015": 4,
+   "total": 18,
+   "mentions": 8,
+   "rank": 24
+  },
+  {
+   "name": "The Bartered Bride",
+   "type": "opera",
+   "aliases": [
+    "The Bartered Bride"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 12,
+   "mentions": 7,
+   "rank": 25
+  },
+  {
+   "name": "Casablanca",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Casablanca"
+   ],
+   "since_2015": 20,
+   "total": 76,
+   "mentions": 31,
+   "rank": 1
+  },
+  {
+   "name": "One Flew Over the Cuckoo's Nest",
+   "type": "film",
+   "aliases": [
+    "One Flew Over the Cuckoo's Nest"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 68,
+   "mentions": 26,
+   "rank": 2
+  },
+  {
+   "name": "The Godfather",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Godfather"
+   ],
+   "since_2015": 18,
+   "total": 47,
+   "mentions": 37,
+   "rank": 3
+  },
+  {
+   "name": "Titanic",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Titanic"
+   ],
+   "since_2015": 17,
+   "total": 46,
+   "mentions": 36,
+   "rank": 4
+  },
+  {
+   "name": "The Wizard of Oz",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Wizard of Oz"
+   ],
+   "since_2015": 16,
+   "total": 66,
+   "mentions": 40,
+   "rank": 5
+  },
+  {
+   "name": "Jaws",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Jaws"
+   ],
+   "since_2015": 16,
+   "total": 43,
+   "mentions": 36,
+   "namesakes": "teeth|claws",
+   "rank": 6
+  },
+  {
+   "name": "Forrest Gump",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Forrest Gump"
+   ],
+   "since_2015": 15,
+   "total": 45,
+   "mentions": 14,
+   "rank": 7
+  },
+  {
+   "name": "Rocky",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Rocky"
+   ],
+   "since_2015": 15,
+   "total": 42,
+   "mentions": 59,
+   "namesakes": "Squirrel|Corky",
+   "rank": 8
+  },
+  {
+   "name": "Ghostbusters",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Ghostbusters"
+   ],
+   "since_2015": 15,
+   "total": 39,
+   "mentions": 14,
+   "rank": 9
+  },
+  {
+   "name": "Blade Runner",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Blade Runner"
+   ],
+   "since_2015": 15,
+   "total": 25,
+   "mentions": 11,
+   "rank": 10
+  },
+  {
+   "name": "The Graduate",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Graduate"
+   ],
+   "since_2015": 14,
+   "total": 42,
+   "mentions": 11,
+   "rank": 11
+  },
+  {
+   "name": "Up",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Up"
+   ],
+   "since_2015": 14,
+   "total": 20,
+   "mentions": 973,
+   "rank": 12
+  },
+  {
+   "name": "It's a Wonderful Life",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "It's a Wonderful Life"
+   ],
+   "since_2015": 13,
+   "total": 38,
+   "mentions": 8,
+   "rank": 13
+  },
+  {
+   "name": "Psycho",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Psycho"
+   ],
+   "since_2015": 12,
+   "total": 51,
+   "mentions": 38,
+   "rank": 14
+  },
+  {
+   "name": "Dr. Strangelove",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Dr. Strangelove"
+   ],
+   "since_2015": 12,
+   "total": 28,
+   "mentions": 9,
+   "rank": 15
+  },
+  {
+   "name": "King Kong",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "King Kong"
+   ],
+   "since_2015": 11,
+   "total": 48,
+   "mentions": 24,
+   "rank": 16
+  },
+  {
+   "name": "Dumbo",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Dumbo"
+   ],
+   "since_2015": 11,
+   "total": 33,
+   "mentions": 7,
+   "rank": 17
+  },
+  {
+   "name": "The Exorcist",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Exorcist"
+   ],
+   "since_2015": 11,
+   "total": 28,
+   "mentions": 7,
+   "rank": 18
+  },
+  {
+   "name": "The Princess Bride",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Princess Bride"
+   ],
+   "since_2015": 11,
+   "total": 27,
+   "mentions": 9,
+   "rank": 19
+  },
+  {
+   "name": "Moulin Rouge",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Moulin Rouge"
+   ],
+   "since_2015": 11,
+   "total": 24,
+   "mentions": 9,
+   "rank": 20
+  },
+  {
+   "name": "Vertigo",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Vertigo"
+   ],
+   "since_2015": 11,
+   "total": 17,
+   "mentions": 10,
+   "rank": 21
+  },
+  {
+   "name": "Mary Poppins",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Mary Poppins"
+   ],
+   "since_2015": 10,
+   "total": 38,
+   "mentions": 23,
+   "rank": 22
+  },
+  {
+   "name": "Planet of the Apes",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Planet of the Apes"
+   ],
+   "since_2015": 10,
+   "total": 35,
+   "mentions": 8,
+   "rank": 23
+  },
+  {
+   "name": "The Lion King",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "The Lion King"
+   ],
+   "since_2015": 10,
+   "total": 35,
+   "mentions": 16,
+   "rank": 24
+  },
+  {
+   "name": "Babe",
+   "type": "film",
+   "aliases": [],
+   "context_aliases": [
+    "Babe"
+   ],
+   "since_2015": 10,
+   "total": 29,
+   "mentions": 26,
+   "namesakes": "Blue Ox",
+   "rank": 25
+  },
+  {
+   "name": "Exodus",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Exodus"
+   ],
+   "since_2015": 29,
+   "total": 89,
+   "mentions": 101,
+   "rank": 1
+  },
+  {
+   "name": "David Copperfield",
+   "type": "book",
+   "aliases": [
+    "David Copperfield"
+   ],
+   "context_aliases": [],
+   "since_2015": 26,
+   "total": 101,
+   "mentions": 32,
+   "rank": 2
+  },
+  {
+   "name": "Lord of the Flies",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Lord of the Flies"
+   ],
+   "since_2015": 25,
+   "total": 63,
+   "mentions": 17,
+   "rank": 3
+  },
+  {
+   "name": "The Scarlet Letter",
+   "type": "book",
+   "aliases": [
+    "The Scarlet Letter"
+   ],
+   "context_aliases": [],
+   "since_2015": 24,
+   "total": 71,
+   "mentions": 28,
+   "rank": 4
+  },
+  {
+   "name": "Fahrenheit 451",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Fahrenheit 451"
+   ],
+   "since_2015": 24,
+   "total": 54,
+   "mentions": 9,
+   "rank": 5
+  },
+  {
+   "name": "Moby-Dick",
+   "type": "book",
+   "aliases": [
+    "Moby-Dick",
+    "Moby Dick"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 101,
+   "mentions": 93,
+   "rank": 6
+  },
+  {
+   "name": "1984",
+   "type": "book",
+   "aliases": [
+    "Nineteen Eighty-Four"
+   ],
+   "context_aliases": [
+    "1984"
+   ],
+   "since_2015": 23,
+   "total": 77,
+   "mentions": 125,
+   "rank": 7
+  },
+  {
+   "name": "The Grapes of Wrath",
+   "type": "book",
+   "aliases": [
+    "The Grapes of Wrath"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 72,
+   "mentions": 35,
+   "rank": 8
+  },
+  {
+   "name": "Anna Karenina",
+   "type": "book",
+   "aliases": [
+    "Anna Karenina"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 71,
+   "mentions": 19,
+   "rank": 9
+  },
+  {
+   "name": "Dracula",
+   "type": "book",
+   "aliases": [
+    "Count Dracula"
+   ],
+   "context_aliases": [
+    "Dracula"
+   ],
+   "since_2015": 22,
+   "total": 79,
+   "mentions": 32,
+   "rank": 10
+  },
+  {
+   "name": "To Kill a Mockingbird",
+   "type": "book",
+   "aliases": [
+    "To Kill a Mockingbird"
+   ],
+   "context_aliases": [],
+   "since_2015": 22,
+   "total": 60,
+   "mentions": 41,
+   "rank": 11
+  },
+  {
+   "name": "Catch-22",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Catch-22"
+   ],
+   "since_2015": 22,
+   "total": 59,
+   "mentions": 26,
+   "rank": 12
+  },
+  {
+   "name": "A Tale of Two Cities",
+   "type": "book",
+   "aliases": [
+    "A Tale of Two Cities"
+   ],
+   "context_aliases": [],
+   "since_2015": 21,
+   "total": 65,
+   "mentions": 33,
+   "rank": 13
+  },
+  {
+   "name": "War and Peace",
+   "type": "book",
+   "aliases": [
+    "War and Peace"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 83,
+   "mentions": 42,
+   "rank": 14
+  },
+  {
+   "name": "Oliver Twist",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Oliver Twist"
+   ],
+   "since_2015": 20,
+   "total": 72,
+   "mentions": 24,
+   "rank": 15
+  },
+  {
+   "name": "Little Women",
+   "type": "book",
+   "aliases": [
+    "Little Women"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 69,
+   "mentions": 101,
+   "rank": 16
+  },
+  {
+   "name": "Genesis",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Genesis"
+   ],
+   "since_2015": 20,
+   "total": 65,
+   "mentions": 148,
+   "rank": 17
+  },
+  {
+   "name": "Brave New World",
+   "type": "book",
+   "aliases": [
+    "Brave New World"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 57,
+   "mentions": 39,
+   "rank": 18
+  },
+  {
+   "name": "Jane Eyre",
+   "type": "book",
+   "aliases": [
+    "Jane Eyre"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 79,
+   "mentions": 49,
+   "rank": 19
+  },
+  {
+   "name": "Wuthering Heights",
+   "type": "book",
+   "aliases": [
+    "Wuthering Heights"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 73,
+   "mentions": 33,
+   "rank": 20
+  },
+  {
+   "name": "Pride and Prejudice",
+   "type": "book",
+   "aliases": [
+    "Pride and Prejudice"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 61,
+   "mentions": 22,
+   "rank": 21
+  },
+  {
+   "name": "Psalms",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Psalms"
+   ],
+   "since_2015": 19,
+   "total": 55,
+   "mentions": 26,
+   "rank": 22
+  },
+  {
+   "name": "Ulysses",
+   "type": "book",
+   "aliases": [],
+   "context_aliases": [
+    "Ulysses"
+   ],
+   "since_2015": 19,
+   "total": 53,
+   "mentions": 40,
+   "rank": 23
+  },
+  {
+   "name": "Paradise Lost",
+   "type": "book",
+   "aliases": [
+    "Paradise Lost"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 51,
+   "mentions": 68,
+   "rank": 24
+  },
+  {
+   "name": "Lady Chatterley's Lover",
+   "type": "book",
+   "aliases": [
+    "Lady Chatterley's Lover"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 48,
+   "mentions": 14,
+   "rank": 25
+  },
+  {
+   "name": "Hamlet",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Hamlet"
+   ],
+   "since_2015": 40,
+   "total": 185,
+   "mentions": 182,
+   "rank": 1
+  },
+  {
+   "name": "Macbeth",
+   "type": "play",
+   "aliases": [
+    "Macbeth"
+   ],
+   "context_aliases": [],
+   "since_2015": 37,
+   "total": 174,
+   "mentions": 176,
+   "rank": 2
+  },
+  {
+   "name": "King Lear",
+   "type": "play",
+   "aliases": [
+    "King Lear"
+   ],
+   "context_aliases": [],
+   "since_2015": 28,
+   "total": 109,
+   "mentions": 64,
+   "rank": 3
+  },
+  {
+   "name": "Othello",
+   "type": "play",
+   "aliases": [
+    "Othello"
+   ],
+   "context_aliases": [],
+   "since_2015": 27,
+   "total": 133,
+   "mentions": 126,
+   "rank": 4
+  },
+  {
+   "name": "The Tempest",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "The Tempest"
+   ],
+   "since_2015": 27,
+   "total": 106,
+   "mentions": 37,
+   "rank": 5
+  },
+  {
+   "name": "Romeo and Juliet",
+   "type": "play",
+   "aliases": [
+    "Romeo and Juliet"
+   ],
+   "context_aliases": [],
+   "since_2015": 22,
+   "total": 121,
+   "mentions": 36,
+   "rank": 6
+  },
+  {
+   "name": "A Midsummer Night's Dream",
+   "type": "play",
+   "aliases": [
+    "A Midsummer Night's Dream"
+   ],
+   "context_aliases": [],
+   "since_2015": 22,
+   "total": 95,
+   "mentions": 79,
+   "rank": 7
+  },
+  {
+   "name": "The Phantom of the Opera",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "The Phantom of the Opera"
+   ],
+   "since_2015": 22,
+   "total": 64,
+   "mentions": 17,
+   "rank": 8
+  },
+  {
+   "name": "The Book of Mormon",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "The Book of Mormon"
+   ],
+   "since_2015": 21,
+   "total": 27,
+   "mentions": 1,
+   "rank": 9
+  },
+  {
+   "name": "Fiddler on the Roof",
+   "type": "play",
+   "aliases": [
+    "Fiddler on the Roof"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 59,
+   "mentions": 27,
+   "rank": 10
+  },
+  {
+   "name": "Julius Caesar",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Julius Caesar"
+   ],
+   "since_2015": 19,
+   "total": 80,
+   "mentions": 48,
+   "rank": 11
+  },
+  {
+   "name": "Richard III",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Richard III"
+   ],
+   "since_2015": 18,
+   "total": 85,
+   "mentions": 46,
+   "rank": 12
+  },
+  {
+   "name": "West Side Story",
+   "type": "play",
+   "aliases": [
+    "West Side Story"
+   ],
+   "context_aliases": [],
+   "since_2015": 18,
+   "total": 62,
+   "mentions": 57,
+   "rank": 13
+  },
+  {
+   "name": "Grease",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Grease"
+   ],
+   "since_2015": 18,
+   "total": 54,
+   "mentions": 10,
+   "rank": 14
+  },
+  {
+   "name": "Twelfth Night",
+   "type": "play",
+   "aliases": [
+    "Twelfth Night"
+   ],
+   "context_aliases": [],
+   "since_2015": 17,
+   "total": 59,
+   "mentions": 48,
+   "rank": 15
+  },
+  {
+   "name": "Death of a Salesman",
+   "type": "play",
+   "aliases": [
+    "Death of a Salesman"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 55,
+   "mentions": 25,
+   "rank": 16
+  },
+  {
+   "name": "Who's Afraid of Virginia Woolf?",
+   "type": "play",
+   "aliases": [
+    "Who's Afraid of Virginia Woolf?"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 52,
+   "mentions": 26,
+   "rank": 17
+  },
+  {
+   "name": "As You Like It",
+   "type": "play",
+   "aliases": [
+    "As You Like It"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 43,
+   "mentions": 45,
+   "rank": 18
+  },
+  {
+   "name": "Cats",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Cats"
+   ],
+   "since_2015": 15,
+   "total": 46,
+   "mentions": 28,
+   "rank": 19
+  },
+  {
+   "name": "Cabaret",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Cabaret"
+   ],
+   "since_2015": 14,
+   "total": 42,
+   "mentions": 31,
+   "rank": 20
+  },
+  {
+   "name": "The Glass Menagerie",
+   "type": "play",
+   "aliases": [
+    "The Glass Menagerie"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 42,
+   "mentions": 13,
+   "rank": 21
+  },
+  {
+   "name": "Cyrano de Bergerac",
+   "type": "play",
+   "aliases": [],
+   "context_aliases": [
+    "Cyrano de Bergerac"
+   ],
+   "since_2015": 13,
+   "total": 41,
+   "mentions": 12,
+   "rank": 22
+  },
+  {
+   "name": "Antony and Cleopatra",
+   "type": "play",
+   "aliases": [
+    "Antony and Cleopatra"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 40,
+   "mentions": 12,
+   "rank": 23
+  },
+  {
+   "name": "Waiting for Godot",
+   "type": "play",
+   "aliases": [
+    "Waiting for Godot"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 39,
+   "mentions": 23,
+   "rank": 24
+  },
+  {
+   "name": "Titus Andronicus",
+   "type": "play",
+   "aliases": [
+    "Titus Andronicus"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 31,
+   "mentions": 3,
+   "rank": 25
+  },
+  {
+   "name": "Mark Twain",
+   "type": "author",
+   "aliases": [
+    "Mark Twain",
+    "Twain",
+    "Samuel Clemens"
+   ],
+   "context_aliases": [],
+   "since_2015": 35,
+   "total": 194,
+   "mentions": 415,
+   "rank": 1
+  },
+  {
+   "name": "Ernest Hemingway",
+   "type": "author",
+   "aliases": [
+    "Ernest Hemingway",
+    "Hemingway"
+   ],
+   "context_aliases": [],
+   "since_2015": 35,
+   "total": 182,
+   "mentions": 291,
+   "rank": 2
+  },
+  {
+   "name": "Edgar Allan Poe",
+   "type": "author",
+   "aliases": [
+    "Edgar Allan Poe",
+    "Poe"
+   ],
+   "context_aliases": [],
+   "since_2015": 34,
+   "total": 178,
+   "mentions": 331,
+   "rank": 3
+  },
+  {
+   "name": "Robert Frost",
+   "type": "author",
+   "aliases": [
+    "Robert Frost"
+   ],
+   "context_aliases": [
+    "Frost"
+   ],
+   "since_2015": 34,
+   "total": 126,
+   "mentions": 113,
+   "namesakes": "\\(David\\)",
+   "rank": 4
+  },
+  {
+   "name": "Lord Byron",
+   "type": "author",
+   "aliases": [
+    "Lord Byron",
+    "Byron"
+   ],
+   "context_aliases": [],
+   "since_2015": 30,
+   "total": 116,
+   "mentions": 170,
+   "rank": 5
+  },
+  {
+   "name": "Charles Dickens",
+   "type": "author",
+   "aliases": [
+    "Charles Dickens",
+    "Dickens"
+   ],
+   "context_aliases": [],
+   "since_2015": 27,
+   "total": 154,
+   "mentions": 448,
+   "rank": 6
+  },
+  {
+   "name": "Dr. Seuss",
+   "type": "author",
+   "aliases": [
+    "Dr. Seuss",
+    "Theodor Geisel"
+   ],
+   "context_aliases": [],
+   "since_2015": 26,
+   "total": 81,
+   "mentions": 102,
+   "rank": 7
+  },
+  {
+   "name": "William Faulkner",
+   "type": "author",
+   "aliases": [
+    "William Faulkner",
+    "Faulkner"
+   ],
+   "context_aliases": [],
+   "since_2015": 25,
+   "total": 145,
+   "mentions": 113,
+   "rank": 8
+  },
+  {
+   "name": "Agatha Christie",
+   "type": "author",
+   "aliases": [
+    "Agatha Christie"
+   ],
+   "context_aliases": [],
+   "since_2015": 25,
+   "total": 123,
+   "mentions": 99,
+   "rank": 9
+  },
+  {
+   "name": "Oscar Wilde",
+   "type": "author",
+   "aliases": [
+    "Oscar Wilde"
+   ],
+   "context_aliases": [],
+   "since_2015": 25,
+   "total": 104,
+   "mentions": 147,
+   "rank": 10
+  },
+  {
+   "name": "Henry David Thoreau",
+   "type": "author",
+   "aliases": [
+    "Henry David Thoreau",
+    "Thoreau"
+   ],
+   "context_aliases": [],
+   "since_2015": 24,
+   "total": 96,
+   "mentions": 94,
+   "rank": 11
+  },
+  {
+   "name": "Stephen King",
+   "type": "author",
+   "aliases": [
+    "Stephen King"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 122,
+   "mentions": 178,
+   "rank": 12
+  },
+  {
+   "name": "George Bernard Shaw",
+   "type": "author",
+   "aliases": [
+    "George Bernard Shaw"
+   ],
+   "context_aliases": [
+    "Shaw"
+   ],
+   "since_2015": 23,
+   "total": 115,
+   "mentions": 81,
+   "namesakes": "\\((Robert|Irwin|Artie)\\)",
+   "rank": 13
+  },
+  {
+   "name": "Virginia Woolf",
+   "type": "author",
+   "aliases": [
+    "Virginia Woolf"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 80,
+   "mentions": 86,
+   "rank": 14
+  },
+  {
+   "name": "Dante",
+   "type": "author",
+   "aliases": [
+    "Dante",
+    "Dante Alighieri"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 76,
+   "mentions": 128,
+   "rank": 15
+  },
+  {
+   "name": "Anton Chekhov",
+   "type": "author",
+   "aliases": [
+    "Anton Chekhov",
+    "Chekhov"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 73,
+   "mentions": 90,
+   "rank": 16
+  },
+  {
+   "name": "Louisa May Alcott",
+   "type": "author",
+   "aliases": [
+    "Louisa May Alcott"
+   ],
+   "context_aliases": [],
+   "since_2015": 22,
+   "total": 81,
+   "mentions": 29,
+   "rank": 17
+  },
+  {
+   "name": "Rudyard Kipling",
+   "type": "author",
+   "aliases": [
+    "Rudyard Kipling",
+    "Kipling"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 115,
+   "mentions": 178,
+   "rank": 18
+  },
+  {
+   "name": "Jane Austen",
+   "type": "author",
+   "aliases": [
+    "Jane Austen"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 94,
+   "mentions": 107,
+   "rank": 19
+  },
+  {
+   "name": "Gertrude Stein",
+   "type": "author",
+   "aliases": [
+    "Gertrude Stein"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 71,
+   "mentions": 50,
+   "rank": 20
+  },
+  {
+   "name": "Sylvia Plath",
+   "type": "author",
+   "aliases": [
+    "Sylvia Plath"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 69,
+   "mentions": 36,
+   "rank": 21
+  },
+  {
+   "name": "William Shakespeare",
+   "type": "author",
+   "aliases": [
+    "William Shakespeare",
+    "Shakespeare"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 144,
+   "mentions": 1155,
+   "rank": 22
+  },
+  {
+   "name": "James Joyce",
+   "type": "author",
+   "aliases": [
+    "James Joyce"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 101,
+   "mentions": 109,
+   "rank": 23
+  },
+  {
+   "name": "Elizabeth Barrett Browning",
+   "type": "author",
+   "aliases": [
+    "Elizabeth Barrett Browning"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 76,
+   "mentions": 19,
+   "rank": 24
+  },
+  {
+   "name": "Beatrix Potter",
+   "type": "author",
+   "aliases": [
+    "Beatrix Potter"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 64,
+   "mentions": 29,
+   "rank": 25
+  },
+  {
+   "name": "Alfred Hitchcock",
+   "type": "director",
+   "aliases": [
+    "Alfred Hitchcock",
+    "Hitchcock"
+   ],
+   "context_aliases": [],
+   "since_2015": 12,
+   "total": 75,
+   "mentions": 185,
+   "rank": 1
+  },
+  {
+   "name": "Clint Eastwood",
+   "type": "director",
+   "aliases": [
+    "Clint Eastwood"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 78,
+   "mentions": 110,
+   "rank": 2
+  },
+  {
+   "name": "Steven Spielberg",
+   "type": "director",
+   "aliases": [
+    "Steven Spielberg",
+    "Spielberg"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 56,
+   "mentions": 153,
+   "rank": 3
+  },
+  {
+   "name": "Spike Lee",
+   "type": "director",
+   "aliases": [
+    "Spike Lee"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 33,
+   "mentions": 44,
+   "rank": 4
+  },
+  {
+   "name": "Orson Welles",
+   "type": "director",
+   "aliases": [
+    "Orson Welles"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 48,
+   "mentions": 83,
+   "rank": 5
+  },
+  {
+   "name": "Sofia Coppola",
+   "type": "director",
+   "aliases": [
+    "Sofia Coppola"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 17,
+   "mentions": 7,
+   "rank": 6
+  },
+  {
+   "name": "Nora Ephron",
+   "type": "director",
+   "aliases": [
+    "Nora Ephron"
+   ],
+   "context_aliases": [],
+   "since_2015": 9,
+   "total": 19,
+   "mentions": 17,
+   "rank": 7
+  },
+  {
+   "name": "Bob Fosse",
+   "type": "director",
+   "aliases": [
+    "Bob Fosse"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 29,
+   "mentions": 18,
+   "rank": 8
+  },
+  {
+   "name": "James Cameron",
+   "type": "director",
+   "aliases": [
+    "James Cameron"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 22,
+   "mentions": 24,
+   "rank": 9
+  },
+  {
+   "name": "Tyler Perry",
+   "type": "director",
+   "aliases": [
+    "Tyler Perry"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 11,
+   "mentions": 7,
+   "rank": 10
+  },
+  {
+   "name": "Ron Howard",
+   "type": "director",
+   "aliases": [
+    "Ron Howard"
+   ],
+   "context_aliases": [],
+   "since_2015": 7,
+   "total": 32,
+   "mentions": 28,
+   "rank": 11
+  },
+  {
+   "name": "Cecil B. DeMille",
+   "type": "director",
+   "aliases": [
+    "Cecil B. DeMille"
+   ],
+   "context_aliases": [],
+   "since_2015": 7,
+   "total": 19,
+   "mentions": 22,
+   "rank": 12
+  },
+  {
+   "name": "Federico Fellini",
+   "type": "director",
+   "aliases": [
+    "Federico Fellini",
+    "Fellini"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 32,
+   "mentions": 28,
+   "rank": 13
+  },
+  {
+   "name": "John Ford",
+   "type": "director",
+   "aliases": [
+    "John Ford"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 25,
+   "mentions": 39,
+   "rank": 14
+  },
+  {
+   "name": "Mel Brooks",
+   "type": "director",
+   "aliases": [
+    "Mel Brooks"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 20,
+   "mentions": 75,
+   "rank": 15
+  },
+  {
+   "name": "Frank Capra",
+   "type": "director",
+   "aliases": [
+    "Frank Capra"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 17,
+   "mentions": 12,
+   "rank": 16
+  },
+  {
+   "name": "Quentin Tarantino",
+   "type": "director",
+   "aliases": [
+    "Quentin Tarantino",
+    "Tarantino"
+   ],
+   "context_aliases": [],
+   "since_2015": 6,
+   "total": 17,
+   "mentions": 50,
+   "rank": 17
+  },
+  {
+   "name": "Kathryn Bigelow",
+   "type": "director",
+   "aliases": [
+    "Kathryn Bigelow"
+   ],
+   "context_aliases": [],
+   "since_2015": 5,
+   "total": 10,
+   "mentions": 8,
+   "rank": 18
+  },
+  {
+   "name": "Greta Gerwig",
+   "type": "director",
+   "aliases": [
+    "Greta Gerwig"
+   ],
+   "context_aliases": [],
+   "since_2015": 5,
+   "total": 5,
+   "mentions": 4,
+   "rank": 19
+  },
+  {
+   "name": "George Lucas",
+   "type": "director",
+   "aliases": [
+    "George Lucas"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 27,
+   "mentions": 24,
+   "rank": 20
+  },
+  {
+   "name": "Ingmar Bergman",
+   "type": "director",
+   "aliases": [
+    "Ingmar Bergman"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 25,
+   "mentions": 32,
+   "rank": 21
+  },
+  {
+   "name": "Francis Ford Coppola",
+   "type": "director",
+   "aliases": [
+    "Francis Ford Coppola"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 24,
+   "mentions": 28,
+   "rank": 22
+  },
+  {
+   "name": "Oliver Stone",
+   "type": "director",
+   "aliases": [
+    "Oliver Stone"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 22,
+   "mentions": 37,
+   "rank": 23
+  },
+  {
+   "name": "John Huston",
+   "type": "director",
+   "aliases": [
+    "John Huston"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 21,
+   "mentions": 25,
+   "rank": 24
+  },
+  {
+   "name": "Penny Marshall",
+   "type": "director",
+   "aliases": [
+    "Penny Marshall"
+   ],
+   "context_aliases": [],
+   "since_2015": 4,
+   "total": 17,
+   "mentions": 13,
+   "rank": 25
+  },
+  {
+   "name": "Ludwig van Beethoven",
+   "type": "composer",
+   "aliases": [
+    "Ludwig van Beethoven",
+    "Beethoven"
+   ],
+   "context_aliases": [],
+   "since_2015": 40,
+   "total": 183,
+   "mentions": 229,
+   "rank": 1
+  },
+  {
+   "name": "Wolfgang Amadeus Mozart",
+   "type": "composer",
+   "aliases": [
+    "Wolfgang Amadeus Mozart",
+    "Mozart"
+   ],
+   "context_aliases": [],
+   "since_2015": 35,
+   "total": 159,
+   "mentions": 282,
+   "rank": 2
+  },
+  {
+   "name": "Richard Wagner",
+   "type": "composer",
+   "aliases": [
+    "Richard Wagner",
+    "Wagner"
+   ],
+   "context_aliases": [],
+   "since_2015": 27,
+   "total": 144,
+   "mentions": 208,
+   "namesakes": "\\(Honus\\)",
+   "rank": 3
+  },
+  {
+   "name": "Frédéric Chopin",
+   "type": "composer",
+   "aliases": [
+    "Frédéric Chopin",
+    "Chopin"
+   ],
+   "context_aliases": [],
+   "since_2015": 24,
+   "total": 107,
+   "mentions": 93,
+   "namesakes": "\\(Kate\\)",
+   "rank": 4
+  },
+  {
+   "name": "Pyotr Ilyich Tchaikovsky",
+   "type": "composer",
+   "aliases": [
+    "Pyotr Ilyich Tchaikovsky",
+    "Tchaikovsky"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 90,
+   "mentions": 130,
+   "rank": 5
+  },
+  {
+   "name": "George Frideric Handel",
+   "type": "composer",
+   "aliases": [
+    "George Frideric Handel",
+    "Handel"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 86,
+   "mentions": 102,
+   "rank": 6
+  },
+  {
+   "name": "Johann Sebastian Bach",
+   "type": "composer",
+   "aliases": [
+    "Johann Sebastian Bach",
+    "J.S. Bach"
+   ],
+   "context_aliases": [
+    "Bach"
+   ],
+   "since_2015": 18,
+   "total": 120,
+   "mentions": 98,
+   "namesakes": "\\((Richard|C\\.P\\.E\\.)\\)",
+   "rank": 7
+  },
+  {
+   "name": "Giuseppe Verdi",
+   "type": "composer",
+   "aliases": [
+    "Giuseppe Verdi",
+    "Verdi"
+   ],
+   "context_aliases": [],
+   "since_2015": 18,
+   "total": 77,
+   "mentions": 155,
+   "rank": 8
+  },
+  {
+   "name": "Antonio Vivaldi",
+   "type": "composer",
+   "aliases": [
+    "Antonio Vivaldi",
+    "Vivaldi"
+   ],
+   "context_aliases": [],
+   "since_2015": 17,
+   "total": 48,
+   "mentions": 43,
+   "rank": 9
+  },
+  {
+   "name": "Edvard Grieg",
+   "type": "composer",
+   "aliases": [
+    "Edvard Grieg",
+    "Grieg"
+   ],
+   "context_aliases": [],
+   "since_2015": 15,
+   "total": 49,
+   "mentions": 26,
+   "rank": 10
+  },
+  {
+   "name": "Johannes Brahms",
+   "type": "composer",
+   "aliases": [
+    "Johannes Brahms",
+    "Brahms"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 55,
+   "mentions": 47,
+   "rank": 11
+  },
+  {
+   "name": "Franz Joseph Haydn",
+   "type": "composer",
+   "aliases": [
+    "Franz Joseph Haydn",
+    "Joseph Haydn",
+    "Haydn"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 54,
+   "mentions": 83,
+   "rank": 12
+  },
+  {
+   "name": "Scott Joplin",
+   "type": "composer",
+   "aliases": [
+    "Scott Joplin"
+   ],
+   "context_aliases": [
+    "Joplin"
+   ],
+   "since_2015": 11,
+   "total": 48,
+   "mentions": 27,
+   "exclude": "Janis|singer|\\brock\\b",
+   "namesakes": "\\(Janis\\)",
+   "rank": 13
+  },
+  {
+   "name": "Jean Sibelius",
+   "type": "composer",
+   "aliases": [
+    "Jean Sibelius",
+    "Sibelius"
+   ],
+   "context_aliases": [],
+   "since_2015": 11,
+   "total": 46,
+   "mentions": 20,
+   "rank": 14
+  },
+  {
+   "name": "Franz Liszt",
+   "type": "composer",
+   "aliases": [
+    "Franz Liszt",
+    "Liszt"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 65,
+   "mentions": 71,
+   "rank": 15
+  },
+  {
+   "name": "Franz Schubert",
+   "type": "composer",
+   "aliases": [
+    "Franz Schubert",
+    "Schubert"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 58,
+   "mentions": 54,
+   "rank": 16
+  },
+  {
+   "name": "Igor Stravinsky",
+   "type": "composer",
+   "aliases": [
+    "Igor Stravinsky",
+    "Stravinsky"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 48,
+   "mentions": 99,
+   "rank": 17
+  },
+  {
+   "name": "John Williams",
+   "type": "composer",
+   "aliases": [
+    "John Williams"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 35,
+   "mentions": 13,
+   "rank": 18
+  },
+  {
+   "name": "Gioachino Rossini",
+   "type": "composer",
+   "aliases": [
+    "Gioachino Rossini",
+    "Rossini"
+   ],
+   "context_aliases": [],
+   "since_2015": 9,
+   "total": 53,
+   "mentions": 88,
+   "rank": 19
+  },
+  {
+   "name": "Maurice Ravel",
+   "type": "composer",
+   "aliases": [
+    "Maurice Ravel",
+    "Ravel"
+   ],
+   "context_aliases": [],
+   "since_2015": 9,
+   "total": 45,
+   "mentions": 38,
+   "rank": 20
+  },
+  {
+   "name": "Claude Debussy",
+   "type": "composer",
+   "aliases": [
+    "Claude Debussy",
+    "Debussy"
+   ],
+   "context_aliases": [],
+   "since_2015": 9,
+   "total": 42,
+   "mentions": 50,
+   "rank": 21
+  },
+  {
+   "name": "George Gershwin",
+   "type": "composer",
+   "aliases": [
+    "George Gershwin",
+    "Gershwin"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 68,
+   "mentions": 107,
+   "rank": 22
+  },
+  {
+   "name": "John Philip Sousa",
+   "type": "composer",
+   "aliases": [
+    "John Philip Sousa",
+    "Sousa"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 61,
+   "mentions": 45,
+   "rank": 23
+  },
+  {
+   "name": "Antonín Dvořák",
+   "type": "composer",
+   "aliases": [
+    "Antonín Dvořák",
+    "Dvořák"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 52,
+   "mentions": 37,
+   "rank": 24
+  },
+  {
+   "name": "Duke Ellington",
+   "type": "composer",
+   "aliases": [
+    "Duke Ellington"
+   ],
+   "context_aliases": [],
+   "since_2015": 8,
+   "total": 48,
+   "mentions": 42,
+   "rank": 25
+  },
+  {
+   "name": "Pablo Picasso",
+   "type": "artist",
+   "aliases": [
+    "Pablo Picasso",
+    "Picasso"
+   ],
+   "context_aliases": [],
+   "since_2015": 40,
+   "total": 190,
+   "mentions": 157,
+   "rank": 1
+  },
+  {
+   "name": "Vincent van Gogh",
+   "type": "artist",
+   "aliases": [
+    "Vincent van Gogh",
+    "Van Gogh"
+   ],
+   "context_aliases": [],
+   "since_2015": 27,
+   "total": 150,
+   "mentions": 103,
+   "rank": 2
+  },
+  {
+   "name": "Jackson Pollock",
+   "type": "artist",
+   "aliases": [
+    "Jackson Pollock"
+   ],
+   "context_aliases": [
+    "Pollock"
+   ],
+   "since_2015": 27,
+   "total": 77,
+   "mentions": 14,
+   "rank": 3
+  },
+  {
+   "name": "Andy Warhol",
+   "type": "artist",
+   "aliases": [
+    "Andy Warhol",
+    "Warhol"
+   ],
+   "context_aliases": [],
+   "since_2015": 25,
+   "total": 111,
+   "mentions": 59,
+   "rank": 4
+  },
+  {
+   "name": "Michelangelo",
+   "type": "artist",
+   "aliases": [
+    "Michelangelo"
+   ],
+   "context_aliases": [],
+   "since_2015": 24,
+   "total": 142,
+   "mentions": 190,
+   "rank": 5
+  },
+  {
+   "name": "Paul Gauguin",
+   "type": "artist",
+   "aliases": [
+    "Paul Gauguin",
+    "Gauguin"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 108,
+   "mentions": 49,
+   "rank": 6
+  },
+  {
+   "name": "Salvador Dalí",
+   "type": "artist",
+   "aliases": [
+    "Salvador Dalí",
+    "Dalí"
+   ],
+   "context_aliases": [],
+   "since_2015": 23,
+   "total": 97,
+   "mentions": 54,
+   "rank": 7
+  },
+  {
+   "name": "Georgia O'Keeffe",
+   "type": "artist",
+   "aliases": [
+    "Georgia O'Keeffe",
+    "O'Keeffe"
+   ],
+   "context_aliases": [],
+   "since_2015": 21,
+   "total": 81,
+   "mentions": 25,
+   "rank": 8
+  },
+  {
+   "name": "Frida Kahlo",
+   "type": "artist",
+   "aliases": [
+    "Frida Kahlo"
+   ],
+   "context_aliases": [
+    "Kahlo"
+   ],
+   "since_2015": 21,
+   "total": 48,
+   "mentions": 18,
+   "rank": 9
+  },
+  {
+   "name": "Claude Monet",
+   "type": "artist",
+   "aliases": [
+    "Claude Monet",
+    "Monet"
+   ],
+   "context_aliases": [],
+   "since_2015": 20,
+   "total": 88,
+   "mentions": 84,
+   "rank": 10
+  },
+  {
+   "name": "Francisco Goya",
+   "type": "artist",
+   "aliases": [
+    "Francisco Goya",
+    "Goya"
+   ],
+   "context_aliases": [],
+   "since_2015": 19,
+   "total": 67,
+   "mentions": 51,
+   "rank": 11
+  },
+  {
+   "name": "Leonardo da Vinci",
+   "type": "artist",
+   "aliases": [
+    "Leonardo da Vinci",
+    "da Vinci"
+   ],
+   "context_aliases": [
+    "Leonardo"
+   ],
+   "since_2015": 18,
+   "total": 122,
+   "mentions": 167,
+   "exclude": "DiCaprio|Titanic|actor",
+   "rank": 12
+  },
+  {
+   "name": "Auguste Rodin",
+   "type": "artist",
+   "aliases": [
+    "Auguste Rodin",
+    "Rodin"
+   ],
+   "context_aliases": [],
+   "since_2015": 18,
+   "total": 96,
+   "mentions": 60,
+   "rank": 13
+  },
+  {
+   "name": "Rembrandt",
+   "type": "artist",
+   "aliases": [
+    "Rembrandt"
+   ],
+   "context_aliases": [],
+   "since_2015": 17,
+   "total": 105,
+   "mentions": 117,
+   "rank": 14
+  },
+  {
+   "name": "Grandma Moses",
+   "type": "artist",
+   "aliases": [
+    "Grandma Moses"
+   ],
+   "context_aliases": [],
+   "since_2015": 17,
+   "total": 55,
+   "mentions": 5,
+   "rank": 15
+  },
+  {
+   "name": "John James Audubon",
+   "type": "artist",
+   "aliases": [
+    "John James Audubon",
+    "Audubon"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 64,
+   "mentions": 32,
+   "rank": 16
+  },
+  {
+   "name": "James McNeill Whistler",
+   "type": "artist",
+   "aliases": [
+    "James McNeill Whistler",
+    "James Whistler",
+    "Whistler"
+   ],
+   "context_aliases": [],
+   "since_2015": 16,
+   "total": 60,
+   "mentions": 26,
+   "rank": 17
+  },
+  {
+   "name": "Mary Cassatt",
+   "type": "artist",
+   "aliases": [
+    "Mary Cassatt"
+   ],
+   "context_aliases": [
+    "Cassatt"
+   ],
+   "since_2015": 15,
+   "total": 50,
+   "mentions": 4,
+   "namesakes": "\\(Robert\\)",
+   "rank": 18
+  },
+  {
+   "name": "Marc Chagall",
+   "type": "artist",
+   "aliases": [
+    "Marc Chagall",
+    "Chagall"
+   ],
+   "context_aliases": [],
+   "since_2015": 15,
+   "total": 49,
+   "mentions": 21,
+   "rank": 19
+  },
+  {
+   "name": "René Magritte",
+   "type": "artist",
+   "aliases": [
+    "René Magritte",
+    "Magritte"
+   ],
+   "context_aliases": [],
+   "since_2015": 15,
+   "total": 40,
+   "mentions": 8,
+   "rank": 20
+  },
+  {
+   "name": "Alexander Calder",
+   "type": "artist",
+   "aliases": [
+    "Alexander Calder",
+    "Calder"
+   ],
+   "context_aliases": [],
+   "since_2015": 14,
+   "total": 53,
+   "mentions": 23,
+   "rank": 21
+  },
+  {
+   "name": "Jan Vermeer",
+   "type": "artist",
+   "aliases": [
+    "Jan Vermeer",
+    "Johannes Vermeer",
+    "Vermeer"
+   ],
+   "context_aliases": [],
+   "since_2015": 13,
+   "total": 31,
+   "mentions": 31,
+   "rank": 22
+  },
+  {
+   "name": "Edvard Munch",
+   "type": "artist",
+   "aliases": [
+    "Edvard Munch",
+    "Munch"
+   ],
+   "context_aliases": [],
+   "since_2015": 12,
+   "total": 35,
+   "mentions": 56,
+   "rank": 23
+  },
+  {
+   "name": "Banksy",
+   "type": "artist",
+   "aliases": [
+    "Banksy"
+   ],
+   "context_aliases": [],
+   "since_2015": 12,
+   "total": 13,
+   "mentions": 3,
+   "rank": 24
+  },
+  {
+   "name": "Henri de Toulouse-Lautrec",
+   "type": "artist",
+   "aliases": [
+    "Henri de Toulouse-Lautrec",
+    "Toulouse-Lautrec"
+   ],
+   "context_aliases": [],
+   "since_2015": 10,
+   "total": 57,
+   "mentions": 21,
+   "rank": 25
+  }
+ ]
+}

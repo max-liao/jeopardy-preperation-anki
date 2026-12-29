@@ -38,7 +38,7 @@ Failure to follow this constraint results in permanent loss of uncommitted chang
 - **Testing Expectations**
 - **Error Handling & Logging**
 - **Performance & Correctness**
-- **Linting & Build Hygiene**
+- **Checks**
 - **Deliverables & Checklist**
 - **Dependency Management**
 
@@ -53,6 +53,7 @@ Failure to follow this constraint results in permanent loss of uncommitted chang
   - If a library lacks type hints, vendor a `.pyi` stub file or import with a cast.
 - No unused variables/imports or dead code.
   - Python: unused imports are forbidden. Use tools like `autoflake` or `ruff` to catch them.
+- No dead comments: none that name renamed or deleted code, say "moved to X", or restate the language.
 - All imports must be declared at the top of the file.
   - Do not use function-scoped or lazy imports (e.g., `import X` inside a function).
 - No copy/paste repetition — refactor repeated logic into helpers.
@@ -120,7 +121,8 @@ json.loads(resp_text)
 
 - Replace repeated literal strings with constants.
 - Use `Enum` or module-level constants for known sets of values.
-- Replace magic numbers with named constants.
+- Replace magic numbers with named constants. The name says what the number measures; a comment says where it came from.
+- No invented cut-offs. A limit comes from the data, a definition or the user; if none exists, ask.
 
 Example:
 
@@ -141,6 +143,7 @@ TIMEOUT_SECONDS = 30
 
 - Avoid long if/else chains—use `switch`-like dicts, handler maps, or strategy objects.
 - Extract common utilities into focused helper modules.
+- Compare answers and names through one shared normalizer (`normalize_answer`), never ad hoc `.lower()` or `==`. Fold accents before stripping characters, so "Bohème" becomes "boheme" and not "bohme". `Ø Đ Ł ß Æ Œ` do not split into a letter and an accent, so they need an explicit map.
 
 ### Recommended Module Organization (for larger projects)
 
@@ -199,6 +202,7 @@ def assert_positive_integer(name: str, value: int) -> int:
   - Define custom exception classes for domain-specific errors.
 - Log enough context (ids, inputs) without noise.
 - Do not swallow errors; surface or handle them clearly.
+- Nothing fails silently: a missing input, an empty result or an early exit ends with a plain message saying why nothing changed.
 - Use `logging` module with structured output; avoid print statements in library code.
 
 Example:
@@ -229,66 +233,15 @@ except ValidationError as e:
 
 ---
 
-## **Linting & Code Quality (required)**
+## **Checks (required before finishing)**
 
-- Use the following tools as your standard (adjust based on project setup):
-  - **Type checking**: `mypy` or `pyright` — strict mode
-  - **Linting**: `ruff` (fast, comprehensive) or `flake8`
-  - **Code formatting**: `black` (opinionated, deterministic)
-  - **Import sorting**: `isort`
-  - **Unused imports/vars**: `autoflake` or `ruff` with `unused-imports` rule
-
-Before finishing changes:
-
-1. Run `mypy --strict` or `pyright` and ensure no errors
-2. Run `ruff check .` (or equivalent linter)
-3. Run `black .` to auto-format (or ensure it passes `--check`)
-4. Run `isort .` if used (or ensure it passes `--check`)
-
-Example pre-commit config:
-
-```yaml
-repos:
-  - repo: https://github.com/psf/black
-    rev: 24.1.0
-    hooks:
-      - id: black
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.1.0
-    hooks:
-      - id: ruff
-        args: [--fix]
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.8.0
-    hooks:
-      - id: mypy
-        args: [--strict]
-```
-
----
-
-## **Compile/Build Hygiene (required)**
-
-Before finishing, run the repo's standard validation commands and ensure they pass.
-For Python projects, typical commands are:
+Ruff is the only linter and formatter; Pyright is the type checker.
 
 ```bash
-# Type checking
-mypy --strict src/
-# or
-pyright src/
-
-# Linting
-ruff check src/
-
-# Formatting check
-black --check src/
-
-# Compile check
-python -m compileall src/
-
-# Tests (if applicable)
-pytest tests/
+pdm run ruff check .
+pdm run ruff format --check .
+npx --yes pyright
+python -m unittest discover -s decks -t . -p "test_*.py"
 ```
 
 ---
@@ -312,9 +265,9 @@ pytest tests/
 - [ ] No new/updated test files unless explicitly requested
 - [ ] If tests added for randomness, deterministic coverage exists
 - [ ] All functions have type hints on parameters and return types
-- [ ] Type checker passes (`mypy --strict`, `pyright`)
+- [ ] Pyright reports 0 errors
 - [ ] Linter passes (`ruff check`)
-- [ ] Code formatting passes (`black --check`)
+- [ ] Formatting passes (`ruff format --check`)
 - [ ] Code compiles/runs successfully using repo-standard commands
 - [ ] Clear validation steps provided
 - [ ] **NO commits made without explicit user authorization**
@@ -331,26 +284,9 @@ pytest tests/
 
 ---
 
-## **Dependency Management (pip/PDM/Poetry)**
+## **Dependency Management**
 
-Choose one and stick with it:
-
-### PDM (recommended for this workspace)
-
-- Use `pdm install`, `pdm add`, `pdm remove` for dependency operations.
-- `pdm.lock` is the canonical lock file.
-- Use the venv managed by PDM (usually in `.venv/`).
-
-### pip + requirements.txt
-
-- Use `pip install -r requirements.txt` for reproducible installs.
-- Pin versions: `package==1.2.3` (not `package>=1.2.3`).
-- Keep `requirements-dev.txt` for development-only dependencies.
-
-### Poetry
-
-- Use `poetry add`, `poetry remove` for dependency operations.
-- `poetry.lock` is the canonical lock file.
+PDM only: `pdm install`, `pdm add`, `pdm remove`. `pdm.lock` is canonical; use the PDM-managed `.venv`.
 
 ---
 

@@ -12,7 +12,7 @@ Trivia decks are built from source data and then refreshed in place in the live 
 All the code, data, tests and docs for the Jeopardy deck live in [`jeopardy/`](jeopardy/). Start with [`JEOPARDY_PREP_DECK.md`](jeopardy/JEOPARDY_PREP_DECK.md) (refresh procedure, scoring algorithm, taxonomy pipeline, per-card subjects, field map) and [`JEOPARDY_STRATEGY.md`](jeopardy/JEOPARDY_STRATEGY.md). Run everything as a module from the repo root, e.g.:
 
 ```bash
-python -m decks.trivia.jeopardy.smart_prep --live-db "$HOME/.local/share/Anki2/User 1/collection.anki2"
+python -m decks.trivia.jeopardy.smart_prep --live-db "$HOME/.local/share/Anki2/Max/collection.anki2"
 python -m decks.trivia.jeopardy.verify_refresh snapshot "$DB" /tmp/jeopardy-before.json
 python -m pytest decks/trivia/jeopardy/tests -q
 ```

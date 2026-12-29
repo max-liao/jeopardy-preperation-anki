@@ -6,11 +6,17 @@ import re
 import shutil
 import sqlite3
 import struct
+import unicodedata
 import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 
 import zstandard
+
+from decks.trivia.jeopardy.jeopardy_consts import (
+    TSV_ESCAPED_QUOTE,
+    UNDECOMPOSED_LETTERS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -270,6 +276,21 @@ _PUNCT_ONLY_RE = re.compile(r"^[^\w]*$")
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
+_UNDECOMPOSED_TABLE = str.maketrans(UNDECOMPOSED_LETTERS)
+
+
+def unescape_quotes(text: str) -> str:
+    """Turn the TSV's `\\"` back into a plain quote."""
+    return text.replace(TSV_ESCAPED_QUOTE, '"')
+
+
+def fold_accents(text: str) -> str:
+    """Casefold and drop accents, so "Molière" and "moliere" compare equal."""
+    spelled_out = text.casefold().translate(_UNDECOMPOSED_TABLE)
+    decomposed = unicodedata.normalize("NFKD", spelled_out)
+    return "".join(char for char in decomposed if not unicodedata.combining(char))
+
+
 def normalize_answer(text: str) -> str:
     """Reduce an answer to a comparable topic key.
 
@@ -290,7 +311,7 @@ def normalize_answer(text: str) -> str:
     Returns:
         Normalized key (empty string if nothing usable remains)
     """
-    stripped = strip_html_media(text).casefold().strip()
+    stripped = fold_accents(unescape_quotes(strip_html_media(text))).strip()
     stripped = _PARENTHETICAL_RE.sub("", stripped)
     stripped = _LEADING_ARTICLE_RE.sub("", stripped)
     stripped = _WHITESPACE_RE.sub(" ", stripped).strip(" \"'.,!?;:")
