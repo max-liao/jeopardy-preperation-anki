@@ -42,6 +42,7 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     CARD_SUBJECT_NEVER_SHOWN,
     EVIDENCE_FLOAT_TOLERANCE,
     EVIDENCE_TARGET_SUBJECTS,
+    SUBJECT_OTHER,
     SUBJECT_WORDPLAY,
 )
 from decks.trivia.jeopardy.jeopardy_taxonomy_helpers import (
@@ -222,24 +223,22 @@ def predicted_subject(
 def apply_reader_labels(
     subjects: Mapping[int, str],
     cards: Iterable[CardText],
-    taxonomy: Mapping[str, TaxonomyEntry],
     exempt: Collection[str],
     reader_labels: Mapping[int, ReaderLabel],
 ) -> dict[int, str]:
-    """Let a reader's verdict replace the rule's label for the cards it read.
+    """Let a reader's verdict replace the label the card would otherwise show.
 
     A verdict names a content subject, in which case the card shows it, or says the
     card has no single subject or is a language item, in which case the card shows
-    "Other" even if the rule had picked a subject. A verdict applies only where the
-    rule would have labeled the card at all: its category is still `Other` (a
-    category the category rules have since moved keeps its own subject) and is not
-    listed in NO_CARD_SUBJECTS.
+    "Other" even if its category or the rule had picked a subject. A verdict is the
+    most informed label a card can have (the reader saw this card's clue and answer,
+    not just its category's name), so it applies wherever the card's category is not
+    listed in NO_CARD_SUBJECTS, including a category the category rules or the
+    name-only recheck have since moved out of `Other`.
 
     Args:
         subjects: note id -> the subject the rule gives the card
         cards: every Jeopardy card in the deck
-        taxonomy: category -> (subject, sub_category, secondary_subject), after the
-            category rules have run
         exempt: categories whose cards keep their category's subject
             (NO_CARD_SUBJECTS)
         reader_labels: note id -> the reader's verdict
@@ -252,13 +251,46 @@ def apply_reader_labels(
         label = reader_labels.get(card.note_id)
         if label is None or card.category in exempt:
             continue
-        if card_source_subject(card.category, taxonomy) is None:
-            continue
         if label.subject in EVIDENCE_TARGET_SUBJECTS:
             merged[card.note_id] = label.subject
         else:
-            merged.pop(card.note_id, None)
+            merged[card.note_id] = SUBJECT_OTHER
     return merged
+
+
+def shown_secondary_subject(
+    shown_subject: str,
+    category_subject: str,
+    category_secondary: str,
+    card_secondary: str,
+) -> str:
+    """The second subject printed beside a card's theme on its back.
+
+    A reader's second subject for the card wins. Otherwise the category's own second
+    subject shows, but only while the card still shows its category's subject (a card
+    that was given another subject is not what the category's second subject was
+    chosen for) and both subjects are content subjects: wordplay categories keep
+    theirs for scoring and the `subcat2:` tag but do not print it.
+
+    Args:
+        shown_subject: the subject the card shows
+        category_subject: the subject its category has
+        category_secondary: the second subject its category has, or ""
+        card_secondary: the second subject a reader named for the card, or ""
+
+    Returns:
+        The subject to print after "also", or "" for none
+    """
+    if card_secondary:
+        return card_secondary
+    if (
+        shown_subject == category_subject
+        and shown_subject in EVIDENCE_TARGET_SUBJECTS
+        and category_secondary in EVIDENCE_TARGET_SUBJECTS
+        and category_secondary != shown_subject
+    ):
+        return category_secondary
+    return ""
 
 
 def card_secondary_subjects(

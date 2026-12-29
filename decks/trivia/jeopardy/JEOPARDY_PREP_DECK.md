@@ -106,6 +106,8 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | `update_collection.py`         | Merges jwolle1 TSV clues (post-2019) into .colpkg                                                            |
 | `classify_categories.py`       | LLM-classifies on-air categories → `category_taxonomy.json`                                                  |
+| `recheck_other.py`             | Re-asks that classifier about the categories it left in `Other`; moves a category only if every pass agrees (see _Re-asking the name-only pass_) |
+| `jeopardy_recheck_helpers.py`  | Pure logic behind `recheck_other.py`: candidates, seeded batches, the agreement rule                         |
 | `consolidate_taxonomy.py`      | Post-processes taxonomy: merges synonyms, strips temporal noise, injects manual overrides; `NO_CARD_SUBJECTS`  |
 | `consolidate_decks.py`         | One-time merge of the legacy `Jeopardy` deck into `Jeopardy Smart Prep` (idempotent)                         |
 | `add_subject_to_badge.py`      | One-time: adds the subject label back onto the frequency badge (idempotent)                                  |
@@ -117,6 +119,8 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `card_reader.py`               | `queue` ranks the unread `Other` cards and writes reader batches; `apply` merges the readers' answers (see _Reader labels_) |
 | `jeopardy_reader_helpers.py`   | Pure logic behind `card_reader.py`: reading order, batches, parsing the readers' output                      |
 | `verify_refresh.py`            | `snapshot` / `compare` fingerprint of the review log, cards and note content around a refresh                |
+| `link_checker.py`              | `check` asks J-Archive which media links are dead, a batch at a time; `apply` marks the confirmed-dead ones (see _Dead media links_) |
+| `jeopardy_link_helpers.py`     | Pure logic behind `link_checker.py`: URL finding, verdicts, batch order, the clue/Links rewrite              |
 | `tests/`                       | `python -m pytest decks/trivia/jeopardy/tests -q` — reclassification rule, per-card subjects, end-to-end refresh, the verify guard |
 | `study_optimizer.py`           | Ease tuning + perf tags + day-category grouped/value-sorted new-card `due` order                             |
 | `configure_deck_options.py`    | One-time: new cards before reviews; `--preset` scopes it (see _Study Queue Ordering_)                        |
@@ -124,7 +128,9 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `jeopardy_types.py`            | TypedDicts: `CategoryClassification`, `NoteRow`, `AnkiCardRow`, etc.                                         |
 | `jeopardy_db_helpers.py`       | extract/repack .colpkg, SQLite helpers                                                                       |
 | `data/category_taxonomy.json`  | LLM classification cache: `{CATEGORY: {subject, sub_category, secondary_subject}}`                           |
+| `data/category_recheck_passes.json` | What each `recheck_other.py` pass said about each `Other` category (the audit trail for its moves, and its resume checkpoint) |
 | `data/card_subject_labels.json` | The readers' per-card verdicts: `{note id: [subject, second subject]}` (see _Reader labels_)                |
+| `data/link_status.json`        | What each `link_checker.py check` batch learned about each URL: `{url: {verdict, status, checked, attempts}}` |
 | `data/combined_season1-41.tsv` | jwolle1 clue dataset, Seasons 1-41 (input to `update_collection.py`)                                         |
 | `updated.colpkg`               | Merged 1984–2025 collection (source for Steps 2–5)                                                           |
 
@@ -220,7 +226,7 @@ Then, on every `smart_prep.py` run, an **evidence-based reclassification** re-ex
 
 **Content decides the subject, not the format.** A letter-format or pun-format category whose clues test Geography is Geography, not Wordplay & Language with a `secondary_subject`. `Wordplay & Language` is for categories whose content is language itself: etymology, vocabulary, spelling, grammar, and word games with no single content subject.
 
-**Why `CAPITAL "C"` showed Other.** The jwolle1 TSV escapes a leading or trailing `"` as `\"`, and `update_collection.py` imported the category verbatim, so it is stored as `CAPITAL "C\"`. `classify_batch()` maps the LLM's answers back by exact name (`classify_categories.py:288-298`). The model echoes `CAPITAL "C"`, the lookup misses, and the category is silently filled as `Other / Miscellaneous` (renamed `Unclassified` by `consolidate_taxonomy.py`) with no log line. 827 categories (4,349 cards, all aired 2019–2025) carry the stray backslash, and 88.5% of them are `Other`, against 10.1% of other 2019+ categories. Any category the model drops from a 300-item batch takes the same silent path, which is how names like `THE ANDES MOUNTAINS` ended up in `Other`. The rule below never looks at names, so it re-homes these regardless: 77 of its moves (413 cards) are backslash names, `CAPITAL "C\"` → Geography among them (share 0.71 against History 0.08).
+**Why `CAPITAL "C"` showed Other.** The jwolle1 TSV escapes a leading or trailing `"` as `\"`, and `update_collection.py` imported the category verbatim, so it is stored as `CAPITAL "C\"`. `classify_batch()` maps the LLM's answers back by exact name (`classify_categories.py:288-298`). The model echoes `CAPITAL "C"`, the lookup misses, and the category is silently filled as `Other / Miscellaneous` (renamed `Unclassified` by `consolidate_taxonomy.py`) with no log line. 827 categories (4,349 cards, all aired 2019–2025) carry the stray backslash, and 88.5% of them are `Other`, against 10.1% of other 2019+ categories. Any category the model drops from a 300-item batch takes the same silent path, which is how names like `THE ANDES MOUNTAINS` ended up in `Other`. **Fixed 2026-10-27 for new runs:** `classify_batch()` now falls back to matching the echoed name by its letters and digits alone (`loose_name_key`), so `CAPITAL "C"` finds `CAPITAL "C\"`; on 40 backslash names that were `Other` it took the real-subject rate from about 1% to 100%. The 300-item batch size is not the cause of the drops (measured the same 300 names as one batch and as five of 60: 68% `Other` both ways). The rule below never looks at names, so it re-homes these regardless: 77 of its moves (413 cards) are backslash names, `CAPITAL "C\"` → Geography among them (share 0.71 against History 0.08).
 
 **The rule.** At the start of scoring, `smart_prep.py` re-examines every category whose subject is `Other` or `Wordplay & Language` (or that is missing from the taxonomy) using its _cards_ (`jeopardy_taxonomy_helpers.py`). Since 2026-09-25 categories in a real subject are re-checked too (see _Re-checking labeled categories_ below):
 
@@ -335,9 +341,36 @@ The two wrong re-labels, `"CEL"EBRITY WORDS` (→ Science; really word play) and
 
 **Preview before writing:** `python -m decks.trivia.jeopardy.smart_prep --live-db "$DB" --analysis-only --evidence-report /tmp/jeopardy-moves.tsv` logs `Evidence reclassification: 2417 categories (13,023 cards)`, the 15 most common source → subject pairs and the 15 largest moves, and writes every move (category, cards, from, to, share, runner-up, runner-up share) to the TSV.
 
+### Re-asking the name-only pass (`recheck_other.py`, 2026-10-27)
+
+**The problem.** The user's example was `A PLACE IN HISTORY` (15 clues: the Bastille, Stonehenge, Westminster Abbey, Runnymede) showing _Other_. None of the later rules could help: its answers are places, so their votes split between History (0.32) and Geography (0.27), and the category rule needs a 0.50 share **and** a 0.20 margin; the per-card rule needs a gap of 5 and place answers give near-ties. The cause was upstream: the name-only pass had left the category in `Other`, and a name like `CIVIL WAR HISTORY`, `OKLAHOMA HISTORY` or `STEVEN SPIELBERG` plainly names a subject.
+
+**What was measured.** Asked again, the same model (Haiku) places many `Other` categories: 24 of 40 random ones, all 20 hand-picked obvious ones. Batch size is not the cause (the same 300 names as one batch of 300 and as five of 60: 68% `Other` both ways). Its answers are not stable, though, so one re-run is not trustworthy either; and clue-vocabulary agreement is a poor check (it rejects fine moves such as `BOOTS`, `SHOES` → Pop Culture, because that model is weak outside the core subjects).
+
+**The rule.** `recheck_other.py` asks about every `Other` category that is not in `MANUAL_OVERRIDES`, in **two passes** (`RECHECK_PASSES`) of 60-name batches, shuffled with a different seed per pass so a name meets different neighbours. A category moves only if **every pass names the same real subject**; its sub-category is the first pass's (then normalized by `consolidate()`), and a secondary subject is kept only if the passes agree on it. Each batch is checkpointed in `data/category_recheck_passes.json`, so a run resumes and `--apply` needs no further model calls. Without `--apply` nothing is written. Cost: 2 x 110 Haiku batches, about 28 minutes with 4 workers.
+
+**Result.** Of 6,551 `Other` categories, **3,166 (48.3%) agreed** and moved: 1,146 to Wordplay & Language, then Film & TV 233, Music 216, History 202, Pop Culture 200, Literature 192, Science 181, Geography 174 and so on (`data/category_taxonomy.json` changes only in those entries). Checked against the deck's own answers, the agreed moves match the answer evidence about **85% of the time** (477 categories where the answers are decisive; own vote left out), against **53% and 59%** for the categories where the passes disagreed or one said `Other`, which is why disagreement keeps a category where it is. `A PLACE IN HISTORY` is now History / Historic Places.
+
+**A second bug found on the way.** 732 of the 6,551 carry the stray backslash described under _Evidence-based reclassification_ (`CAPITAL "C\"`). `classify_batch()` matched the model's answer by exact name, so 99% of them came back `Other` and could never agree. It now falls back to `loose_name_key` (letters and digits only); on the re-ask, 656 more categories agreed. This fix also applies to any future `classify_categories.py` run.
+
+**Reader verdicts now outrank it.** A category that leaves `Other` used to take its reader-labeled cards' verdicts with it (a verdict applied only while the category was `Other`). A verdict is the better-informed label (the reader saw the card's clue and answer), so `apply_reader_labels` now applies it wherever the category is not in `NO_CARD_SUBJECTS` (see _Reader labels_). Nothing is lost: all 7,348 verdicts were in `Other` categories, so before the recheck none were ignored.
+
+**Measured effect (copy of the live collection, same code and the same 7,348 reader labels, committed taxonomy vs. rechecked).** Cards shown as `Other`: **18,876 (4.6%) -> 11,479 (2.8%)**; 2,843 categories (14,205 cards) change final subject, 7,510 cards leave `Other` (3,652 of them into Wordplay & Language, 594 Pop Culture, 405 Music, 346 Science, 342 History, 326 Film & TV) and 113 enter it. **26,969 cards change tier (6.59%: 10,150 up, 16,819 down)**; 4,201 of the cards leaving `Other` rise into `medium`/`high`. The split is 7,790 cards whose own subject changed (7,391 up, 399 down) and 19,179 whose subject did not, pushed down a band by the lifted ones (tiers are percentile bands, so the 30/30/25/15 split is unchanged). 59 categories (297 cards) that the evidence rule had moved to a real subject at a borderline share (0.46 to 0.61) now stay Wordplay because ~3,000 new voters shifted the global answer votes (`SEE FOOD`, `ZEUS YOUR DADDY`); that is the cost of a recomputed vote table, and left alone. The rehearsal refresh passed `verify_refresh` (189,210 review-log rows before and after; cards and note content byte-for-byte unchanged; the file grew 2.7 MB to 303.6 MB, under AnkiWeb's 314.6 MB). The screenshot card (`Runnymede`) goes from _Other_, 15/100 (`rare`) to _History_, 65/100 (`medium`).
+
+**Live since 2026-10-28.** This changes study priority (about 6.6% of tiers, five times the reader table's 1.31%), so it waited for the user's go-ahead (see the scoring rule above), which came together with the 7,348 reader verdicts and the `A PLACE IN HISTORY` second subject. One refresh shipped all three. Before it, the profile held a non-empty write-ahead log with no process holding it, which `require_anki_closed` refuses; it was copied aside with the collection (`collection.anki2.pre-category-refresh` and `...-wal`, a restore point that opens as it was), merged with `PRAGMA wal_checkpoint(TRUNCATE)` (the same step a clean Anki close takes), and the notes, cards and review-log hashes matched before and after. Then `smart_prep --live-db` and `verify_refresh compare` ran as in the Safe live-refresh procedure: 189,210 review-log rows before and after, cards and note content byte-for-byte unchanged, `PRAGMA integrity_check` ok, file 303.7 MB (AnkiWeb's limit is 314.6 MB). `collection.anki2.bak` holds the collection as the refresh found it. The flagged Runnymede card now reads History (also Geography), 65/100 (`medium`); the CSI card Film & TV (also Geography), 58/100 (59 in the rehearsal: the other changes shift percentiles a little). The next AnkiWeb sync needs **Upload to AnkiWeb**.
+
+**"Also Geography" (2026-10-27, by hand).** The user wanted `A PLACE IN HISTORY` to read History and Geography. No rule could be validated for producing a second subject: taking the second-best answer share (>= 0.25) would tag 21% of all categories and its sample is full of misfires (`HIGHWAY TO HELL` + Geography, `DRY CLEANING` + Science, `MAKING A PASS` + Geography). So the category is listed in `MANUAL_SECONDARIES` (`consolidate_taxonomy.py`), which `consolidate()` applies over the classifier's secondary (primary subject and sub-category untouched), and its `category_taxonomy.json` entry holds `secondary_subject: "Geography"`. A category that is plainly two subjects is added the same way. The card back now prints a category's second subject (`shown_secondary_subject` in `jeopardy_card_helpers.py`) when the card shows its category's subject, both subjects are content subjects and no reader named another second subject: `History (also Geography)` on all 15 cards of the category. Wordplay categories keep theirs for the `subcat2:` tag but do not print it (12,140 more cards would). The rule also prints a second subject on 401 other cards in 86 categories, most of them wordplay categories the evidence rule moved to a content subject, such as `FROM GRAY'S ANATOMY` (Science, also Film & TV). It is display only: re-scoring a copy of the live collection changes 0 scores and 0 tiers.
+
+To redo this after new seasons (or a re-classification):
+
+```bash
+python -m decks.trivia.jeopardy.recheck_other --workers 4           # ask; writes only data/category_recheck_passes.json
+python -m decks.trivia.jeopardy.recheck_other --apply               # move the agreed categories in the taxonomy
+```
+
 ### Per-card subjects (cards of `Other` categories)
 
-> **Status (2026-09-29): implemented and rehearsed on a copy, not yet run on the live collection.** Two decisions were taken on 2026-09-29: a card's own subject earns subject credit (`CARD_SUBJECT_EARNS_CREDIT`), and readers label only the most pertinent cards now, with the rest a To Do (see _Reader labels_, at the end of this section). The approval page is superseded: no choice was ever saved on it. The live refresh waits for a go-ahead.
+> **Status (2026-09-29): implemented and rehearsed on a copy; live since 2026-09-29 for the first 2,010 verdicts and since 2026-10-28 for all 7,348.** Two decisions were taken on 2026-09-29: a card's own subject earns subject credit (`CARD_SUBJECT_EARNS_CREDIT`), and readers label only the most pertinent cards now, with the rest a To Do (see _Reader labels_, at the end of this section). The approval page is superseded: no choice was ever saved on it. The live refresh waits for a go-ahead.
 
 **The problem.** The category rules judge a whole category, so a category whose clues test different things stays `Other`, however plain each card is. The card that started this is `DID I MISS ANYTHING?` ($800, "George Loveless was sent … to this distant place in 1834" → Australia). It is not a grab-bag: five clues, all from one 2021 board, about people who came home after years away, and the clue model calls every one History (about 31 log-units clear over the whole category). The category rule declined it for two reasons the doc's rule cannot avoid: the answers are places (Philippines, New Guinea, Australia), so the mean answer share is Geography 0.34 against History 0.24 (the bar is 0.45 with a 0.20 margin), and the rule needs the clue model to agree with the answers. Read blind, **41% of the categories still in `Other` are really about one subject, 9% are language content and 51% mix subjects; 77% of `Other` cards have a clear content subject when read one at a time.** Grab-bags cannot be fixed per category, so this layer judges a card.
 
@@ -416,15 +449,17 @@ At the shipped cutoff 72% of `Other` cards keep `Other`, and the reader names a 
 
 #### Reader labels (2026-09-29)
 
-**What it is.** A reader is an LLM shown a card's category name, its clue and answer, and up to three other cards of the category for context. It names the card's subject and, when the response belongs to another domain, a second subject. The verdicts live in `data/card_subject_labels.json` (`{note id: [subject, second subject]}`, 2,010 entries), which `smart_prep.py` loads (`--card-labels`; a missing file means none). A reader's verdict replaces the rule's label for that card, including "no single subject" and "language item" verdicts, which leave the card showing `Other`. It applies only to a card whose category is still `Other` and not in `NO_CARD_SUBJECTS`. The protocol (prompt, codes, output format) is `READER_PROMPT_TEMPLATE` and `READER_SUBJECT_GUIDE` in `jeopardy_consts.py`. Use the default sub-agent model: Haiku agrees with hand labels 70% of the time against 93%.
+**What it is.** A reader is an LLM shown a card's category name, its clue and answer, and up to three other cards of the category for context. It names the card's subject and, when the response belongs to another domain, a second subject. The verdicts live in `data/card_subject_labels.json` (`{note id: [subject, second subject]}`, 7,348 entries since 2026-10-05; 2,010 when first shipped), which `smart_prep.py` loads (`--card-labels`; a missing file means none). A reader's verdict replaces the label the card would otherwise show, including "no single subject" and "language item" verdicts, which leave the card showing `Other`. It applies to every card it was written for whose category is not in `NO_CARD_SUBJECTS`, **including a category that has since left `Other`** (changed 2026-10-27: it used to apply only while the category was still `Other`, which would have silently dropped it, `CSI → Film & TV (also Geography)` included, as soon as the name-only recheck gave the category a subject; the reader saw the card's own clue and answer, the recheck saw only a name). The protocol (prompt, codes, output format) is `READER_PROMPT_TEMPLATE` and `READER_SUBJECT_GUIDE` in `jeopardy_consts.py`. Use the default sub-agent model: Haiku agrees with hand labels 70% of the time against 93%.
 
 **What was read.** The 850 cards of the pilot and a first pass of the 1,160 cards ranked most pertinent, which were the cards that would reach the `high` tier once labeled (four batches, about 642,000 sub-agent tokens, 10 to 20 minutes each; a batch with more context lines costs more, 124,000 to 206,000). 1,820 of the 2,010 verdicts name a content subject; 190 say no single subject or a language item. With the rule's 8,938 labels that leaves **10,758 cards showing a subject of their own**.
 
 **Measured effect (rehearsal on a copy of the live collection, 2026-09-29).** The tiers stored in the notes equal a plain refresh (0 of 409,382 drift). With subject credit and the table, **14,189 cards change tier (3.47%: 6,989 up, 7,200 down)** and the tier split stays 30/30/25/15. 2,577 labeled cards rise into `medium`/`high`, 1,094 of them into `high`. The CSI card goes from `Other`, 36/100 (`low`), to Film & TV (also Geography), 59/100 (`medium`); the Loveless card to History (also Geography), 76/100 (`high`). The rule's own labels earning credit change 13,081 tiers on their own (6,447 up, 6,634 down); on top of that the reader table moves **1,612 more cards between tiers (0.39%: 784 up, 828 down)**, with 228 cards newly in `medium`/`high` and 487 newly in `high`. Readers changed the subject of 105 of the 519 cards the rule had already labeled (20%) and removed 16 of its labels. The rehearsal also passed `verify_refresh`: 187,839 review-log rows before and after, cards and note content byte-for-byte unchanged, and the file grew 1.2 MB to 301.8 MB (AnkiWeb's limit is 314.6 MB).
 
-**To Do: the rest of the queue.** With the table in place, 26,315 cards of `Other` categories are unread and not decisively labeled, and 5,333 of them are worth reading: **3,585 would rise from `low`/`rare` into `medium`** (only 77 more into `high`: the first pass took the top tier) and 1,748 are `medium`/`high` already and only show the wrong theme. That is about 13 batches for the lifts (roughly 2 million tokens) and 19 for everything (about 3 million). The lifts move a card from "studied late" to "studied soon", so this is worth doing when tokens allow, and not urgent. The rest of the 26,315 stay `low` or `rare` whatever their subject.
+**The rest of the queue (read 2026-10-05; see _Progress since_).** With the table in place, 26,315 cards of `Other` categories are unread and not decisively labeled, and 5,333 of them are worth reading: **3,585 would rise from `low`/`rare` into `medium`** (only 77 more into `high`: the first pass took the top tier) and 1,748 are `medium`/`high` already and only show the wrong theme. That is about 13 batches for the lifts (roughly 2 million tokens) and 19 for everything (about 3 million). The lifts move a card from "studied late" to "studied soon", so this is worth doing when tokens allow, and not urgent. The rest of the 26,315 stay `low` or `rare` whatever their subject.
 
-**Progress since.** 2026-10-05: one more batch (290 cards, 243 categories, about 144,000 sub-agent tokens) was read and merged, so the table holds 2,300 verdicts and 5,043 cards are still worth reading. That batch is in the table but not yet in the deck: it takes effect at the next refresh.
+**Progress since.** 2026-10-05: the whole queue was read, 19 batches (the 290-card batch, then 18 batches for the 5,048 cards still worth reading), about 1.99 million sub-agent tokens in all. A reader's output was accepted only when it listed every category and every card of its batch exactly once. The table now holds **7,348 verdicts** and `queue` finds nothing more worth reading; a spot-check of 28 random cards found about 23 plainly right and the rest defensible. The labels were in the table but not in the deck until the refresh of 2026-10-28.
+
+**Rehearsal of that refresh (copies of the live collection, 2026-10-05).** Refreshing a copy with the table now live (2,010 verdicts) changes nothing (0 of 409,382 tiers, scores or subjects), so every change below comes from the 5,338 new verdicts. With all 7,348: **5,353 cards change tier (1.31%: 2,661 up, 2,692 down)**, 4,068 subject tags and 4,212 theme texts change, and about 72,000 scores move by a fraction of a point (percentiles shift slightly everywhere). Of the 5,338 newly labeled cards, 2,260 rise a tier and 188 fall; 2,153 rise into `medium`/`high`; across the whole deck 270 cards become `high` (251 from `medium`, 19 from `low`). The cost is displacement: tiers are percentile bands, so the 2,504 unlabeled cards that fall a tier (about 0.6% of the deck: 2,171 `medium` -> `low` in total, spread over every subject, the most in Nature & Animals, Film & TV and Music) are borderline cards pushed down by the lifted ones. The tier split stays 30/30/25/15. This changes study priority, so it is awaiting the user's go-ahead (see the scoring rule above).
 
 To resume (Anki closed, or on a copy of the collection):
 
@@ -467,7 +502,7 @@ The "Jeopardy" notetype has 14 fields (0-indexed, `\x1f`-delimited):
 
 > **Warning:** TSV field names are reversed from natural language. In jwolle1 TSV, `answer` = clue shown, `question` = correct response. The importer maps accordingly.
 
-After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML badge and field 15 (`Frequency Details`) is added for the card back. A card with a reader's second subject reads `Frequently asked theme: Film & TV (also Geography)`. The detail count covers the latest five years present in the collection; for the current 1984–2025 dataset, that is 2021–2025.
+After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML badge and field 15 (`Frequency Details`) is added for the card back. A card with a reader's second subject, or a content category with a hand-set one (`MANUAL_SECONDARIES`), reads `Frequently asked theme: Film & TV (also Geography)`. The detail count covers the latest five years present in the collection; for the current 1984–2025 dataset, that is 2021–2025.
 
 ---
 
@@ -483,6 +518,7 @@ After `smart_prep.py` runs, field 14 (`Frequency Score`) is added with the HTML 
 | `archived:{why}` | `archived:dead-topic` | Why the card was archived (`archive_dead_cards.py`)            |
 | `perf:{tier}`    | `perf:weak`           | Your accuracy on this card (`study_optimizer.py`)              |
 | `perfsubcat:{t}` | `perfsubcat:weak`     | Your accuracy across the whole sub-category                    |
+| `link:needs-replacement` | `link:needs-replacement` | A dead media link was taken out of the card (`link_checker.py apply`); smart_prep never strips it |
 
 Previous `freq:`, `subject:`, `subcat:`, `subcat2:`, `era:` tags are stripped and replaced on each run (idempotent).
 
@@ -506,6 +542,36 @@ Two traps that cost real accuracy here, both now guarded:
 
 - **"this year" / "this month" is not a time anchor.** In Jeopardy phrasing, `this X` is the self-referential pointer to the thing being asked for ("the carnation is the flower for this month"). Matching it flagged tens of thousands of timeless clues, so those patterns are deliberately excluded from the stale regex — only genuine anchors (`current`, `recently`, `-elect`, `as of 1998`, …) count. `current events` is excluded as an idiom.
 - **Short answers are not malformed.** `9`, `H` and `4` are all real responses. Only empty or punctuation-only answers qualify.
+
+---
+
+## Dead media links
+
+Most clues from 2009 on came with a picture, clip or recording linked on `j-archive.com/media/`, and most of those files are gone (404). A clue carries its link twice: as an `<a href>` anchor around a word of the clue ("Get <u>revved</u> up & tell us the name of <u>this</u> state"), and as the bare URL in the **Links** field, which the card back shows as `Link(s):`.
+
+`link_checker.py` takes a dead link out of both places and marks it, without changing the clue's wording:
+
+| Where  | Before                                             | After                                        |
+| ------ | -------------------------------------------------- | -------------------------------------------- |
+| Clue   | `<a href="…/2014-03-14_J_24.jpg">revved</a>`       | `revved`                                     |
+| Links  | `http://www.j-archive.com/media/2014-03-14_J_24.jpg` | `[needs replacement: 2014-03-14_J_24.jpg]` |
+| Tags   |                                                    | `link:needs-replacement` (only where a Links entry was marked) |
+
+**Which links are dead has to be asked, not guessed.** A 2026-10-27 sample of 18 links found every one from 2008 and earlier alive, and 14 of 16 from 2009 on dead, scattered among the live ones (2012 and 2014 dead, 2013 and 2016 alive), so no air-date cutoff separates them. Each of the ~25,500 URLs therefore gets a HEAD request. J-Archive's `robots.txt` asks generic agents for a 20 second pause, so the full list takes about six days; the check runs in batches and resumes where it stopped:
+
+```bash
+# Ask about the next 100 URLs (~33 minutes), newest clues first. Read-only on the
+# collection, so Anki may be open. Every answer is saved to data/link_status.json.
+python -m decks.trivia.jeopardy.link_checker check --batch 100
+
+# Mark the links confirmed dead so far. Anki must be closed. Copies the collection to
+# collection.anki2.pre-link-marking the first time. --dry-run reports without writing.
+python -m decks.trivia.jeopardy.link_checker apply
+```
+
+A URL is **dead** only on a 404/410, **alive** only on a 200 that is not a web page, and anything else (a timeout, a server error, a 200 page) is retried in a later batch. A 403, 429 or 503 ends the batch, since the site is asking us to stop. `apply` is safe to repeat after every batch: a marked link is no longer a URL, so it is never marked twice.
+
+Notes: a clue anchor whose URL is not in the Links field (one card, hand-repaired with an embedded image) is unlinked but gets no marker or tag. Two notes carry malformed URLs (`ttp://…`, `http:www…`) that are broken as written; they are not touched. Neither `smart_prep.py` nor `verify_refresh.py snapshot` needs anything from this: take a fresh snapshot before the next refresh, since `compare` would report the marked clues and Links as changed.
 
 ---
 
@@ -550,6 +616,7 @@ tag:era:recent                         → 2020+ questions only
 tag:era:recent tag:freq:high           → recent + high-frequency (best study focus)
 deck:"Jeopardy Smart Prep::Archive"    → review what was archived
 tag:archived:dead-topic                → archived because the topic retired
+tag:link:needs-replacement             → cards whose picture/clip link died and wants replacing
 -deck:*Archive* tag:perfsubcat:weak    → active cards in your weak sub-categories
 ```
 

@@ -44,6 +44,7 @@ from decks.trivia.jeopardy.jeopardy_card_helpers import (
     apply_reader_labels,
     card_secondary_subjects,
     label_cards,
+    shown_secondary_subject,
 )
 from decks.trivia.jeopardy.jeopardy_consts import (
     BADGE_STYLE_BLOCK,
@@ -843,8 +844,8 @@ def build_frequency_details(
 ) -> str:
     """Render the recent subject count shown on the back of each card.
 
-    `secondary` is a second subject a reader named for the card; it is shown beside
-    the theme but never counted.
+    `secondary` is a second subject for the card (a reader's, or its category's);
+    it is shown beside the theme but never counted.
     """
     appeared = recent_subject_counts.get(subject, 0)
     theme = f"{subject} (also {secondary})" if secondary else subject
@@ -898,7 +899,9 @@ def apply_scores_and_tags(
             category's (badge, theme text and subject tag; the sub-category tag
             stays its category's)
         card_secondaries: note id -> a second subject a reader named for the card
-            (theme text and `subcat2:` tag)
+            (theme text and `subcat2:` tag); a card without one shows its
+            category's second subject in the theme text when it has one
+            (`shown_secondary_subject`)
 
     Returns:
         Number of notes updated
@@ -925,7 +928,9 @@ def apply_scores_and_tags(
             recent_subject_counts,
             start_year,
             latest_year,
-            card_secondary,
+            shown_secondary_subject(
+                subject, category_subject, secondary_subject, card_secondary
+            ),
         )
 
         parts = flds.split("\x1f")
@@ -1037,7 +1042,6 @@ def compute_scores(
     card_subjects = apply_reader_labels(
         label_cards_by_evidence(cards, taxonomy, card_report),
         cards,
-        taxonomy,
         NO_CARD_SUBJECTS,
         reader_labels or {},
     )

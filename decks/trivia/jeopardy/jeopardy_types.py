@@ -40,6 +40,10 @@ class CategoryClassification(TypedDict):
 # (subject, sub_category, secondary_subject).
 TaxonomyEntry = tuple[str, str, str]
 
+# One re-classification pass over the `Other` categories: category -> what that pass
+# said (see recheck_other.py).
+RecheckPass = dict[str, TaxonomyEntry]
+
 
 class EvidenceReclassification(TypedDict):
     """A category moved to a real subject because its cards point there."""
@@ -144,3 +148,12 @@ class AnkiCardRow(TypedDict):
     odid: int
     flags: int
     data: str
+
+
+class LinkRecord(TypedDict):
+    """What link_checker.py learned about one URL (data/link_status.json)."""
+
+    verdict: str  # "alive", "dead" or "unknown"
+    status: int  # HTTP status, or 0 when the site did not answer
+    checked: str  # ISO date of the last check
+    attempts: int  # checks that ended "unknown"; 0 once the verdict is settled

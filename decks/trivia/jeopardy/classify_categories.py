@@ -12,6 +12,7 @@ Usage:
 """
 
 import argparse
+import html
 import json
 import logging
 import os
@@ -49,6 +50,8 @@ logger = logging.getLogger(__name__)
 _SUBJECT_CANON: dict[str, str] = {s.lower(): s for s in SUBJECTS}
 # Matches a ```json ... ``` (or bare ```) fenced block.
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL)
+# Everything but letters and digits: what a model echoing a name back may change.
+_NAME_NOISE_RE = re.compile(r"[^A-Z0-9]+")
 
 
 def get_claude_bin() -> str:
@@ -238,6 +241,24 @@ def call_claude(prompt: str, model: str, claude_bin: str) -> str:
     return result
 
 
+def loose_name_key(name: str) -> str:
+    """A category name reduced to its letters and digits, for matching the model's echo.
+
+    The TSV escapes a leading or trailing quote, so a category is stored as
+    `CAPITAL "C\\"`; the model hands back `CAPITAL "C"`, and re-spaces or drops other
+    punctuation too. None of that names a different category, but an exact lookup
+    misses all of it, and a miss files the category as `Other`.
+
+    Args:
+        name: a category as stored, or as the model echoed it
+
+    Returns:
+        The uppercased name with HTML entities decoded and every character that is not
+        a letter or digit removed ("" for a name made only of punctuation)
+    """
+    return _NAME_NOISE_RE.sub("", html.unescape(name).upper())
+
+
 def classify_batch(
     batch: list[str], model: str, claude_bin: str
 ) -> dict[str, CategoryClassification]:
@@ -278,16 +299,22 @@ def classify_batch(
         )
         return {}
 
-    # Map results back to the input categories by normalized text.
+    # Map results back to the input categories: by normalized text, else by its
+    # letters and digits alone (see `loose_name_key`).
     by_cat: dict[str, dict[str, str]] = {}
+    by_loose_key: dict[str, dict[str, str]] = {}
     for obj in parsed:
         cat = str(obj.get("category", "")).strip().upper()
         if cat:
             by_cat[cat] = obj
+            by_loose_key.setdefault(loose_name_key(cat), obj)
 
     out: dict[str, CategoryClassification] = {}
     for cat in batch:
         found = by_cat.get(cat)
+        loose_key = loose_name_key(cat)
+        if found is None and loose_key:
+            found = by_loose_key.get(loose_key)
         if found is None:
             # Model responded but skipped this one — treat as uncategorizable.
             out[cat] = CategoryClassification(

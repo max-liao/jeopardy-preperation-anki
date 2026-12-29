@@ -308,6 +308,18 @@ CLASSIFY_RETRY_BACKOFF_SECS: Final[float] = 10.0
 CLASSIFY_WORKERS: Final[int] = 2
 TAXONOMY_PATH_DEFAULT: Final[str] = str(DATA_DIR / "category_taxonomy.json")
 
+# --- Re-asking the name-only pass about `Other` (recheck_other.py) ----------
+# The same model, asked about the same names, answers differently from run to run: a
+# re-run of 40 random `Other` categories placed 24 under a real subject (STEVEN
+# SPIELBERG, THE BIG BAND ERA, A PLACE IN HISTORY) that the first run had left in
+# `Other`. Batch size was measured and is NOT the cause (300 vs 60: 68% `Other`
+# either way). A single re-run is itself unstable, so a category moves only when
+# EVERY pass puts it under the same real subject. Each pass meets a category among
+# different neighbours (a seeded shuffle), so the passes are not copies of each other.
+RECHECK_PASSES: Final[int] = 2
+RECHECK_BATCH_SIZE: Final[int] = 60
+RECHECK_PASSES_PATH_DEFAULT: Final[str] = str(DATA_DIR / "category_recheck_passes.json")
+
 # --- Evidence-based reclassification --------------------------------------
 # classify_categories.py sees only a category's NAME, so a pun ("A NOVEL PASSAGE"),
 # a letter game ('CAPITAL "C"') or a name it failed to echo back lands in Other or
@@ -585,3 +597,29 @@ READER_QUEUE_KEY_FILE: Final[str] = "queue_key.json"
 READER_BATCH_FILE_PATTERN: Final[str] = "batch_{number:02d}.txt"
 READER_PROMPT_FILE_PATTERN: Final[str] = "prompt_{number:02d}.txt"
 READER_LABELS_FILE_PATTERN: Final[str] = "labels_{number:02d}.txt"
+
+# Dead media links. A clue that came with a picture, clip or recording links to a file on
+# j-archive.com/media/, and many of those files are gone (404). link_checker.py asks the
+# site, a batch at a time, and marks only the links it has seen fail.
+LINK_STATUS_PATH_DEFAULT: Final[str] = str(DATA_DIR / "link_status.json")
+LINK_MEDIA_HOST: Final[str] = "j-archive.com"
+# J-Archive's robots.txt asks generic agents for a 20 second Crawl-delay.
+LINK_CHECK_DELAY_SECONDS: Final[float] = 20.0
+LINK_CHECK_BATCH_DEFAULT: Final[int] = 100
+LINK_CHECK_TIMEOUT_SECONDS: Final[float] = 25.0
+LINK_CHECK_USER_AGENT: Final[str] = (
+    "jeopardy-anki-link-check/1.0 (personal flashcard deck maintenance)"
+)
+LINK_STATUS_NO_RESPONSE: Final[int] = 0  # timeout, DNS failure, connection reset
+LINK_STATUS_OK: Final[int] = 200
+LINK_DEAD_HTTP_STATUSES: Final[frozenset[int]] = frozenset({404, 410})
+# The site telling us to slow down or stop: end the batch rather than push on.
+LINK_BACKOFF_HTTP_STATUSES: Final[frozenset[int]] = frozenset({403, 429, 503})
+# A 200 that is a web page rather than a picture or recording is a soft 404.
+LINK_PAGE_CONTENT_TYPE: Final[str] = "text/html"
+LINK_VERDICT_ALIVE: Final[str] = "alive"
+LINK_VERDICT_DEAD: Final[str] = "dead"
+LINK_VERDICT_UNKNOWN: Final[str] = "unknown"  # no usable answer; retried later
+LINK_NEEDS_REPLACEMENT_TAG: Final[str] = "link:needs-replacement"
+LINK_MARKER_TEMPLATE: Final[str] = "[needs replacement: {name}]"
+LINK_RESTORE_POINT_SUFFIX: Final[str] = ".pre-link-marking"

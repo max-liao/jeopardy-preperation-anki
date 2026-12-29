@@ -168,7 +168,6 @@ def build_queue(
     shown = apply_reader_labels(
         {item["note_id"]: item["subject"] for item in ruled},
         cards,
-        taxonomy,
         NO_CARD_SUBJECTS,
         reader_labels,
     )

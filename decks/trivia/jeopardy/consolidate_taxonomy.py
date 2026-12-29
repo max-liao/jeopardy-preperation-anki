@@ -380,6 +380,20 @@ MANUAL_OVERRIDES: Final[dict[str, tuple[str, str]]] = {
 }
 
 # ---------------------------------------------------------------------------
+# Hand-set second subjects. The name-only classifier names a second subject only
+# for wordplay categories and rarely agrees with itself on the rest, so a category
+# that is plainly two subjects at once is listed here. Applied by consolidate()
+# over whatever the classifier said; the primary subject and sub-category are not
+# touched (pin those in MANUAL_OVERRIDES if they need it). The card back prints it
+# as "History (also Geography)" and the card gets a `subcat2:` tag.
+# Format: "ON-AIR CATEGORY UPPER": "Second subject"
+# ---------------------------------------------------------------------------
+
+MANUAL_SECONDARIES: Final[dict[str, str]] = {
+    "A PLACE IN HISTORY": "Geography",
+}
+
+# ---------------------------------------------------------------------------
 # Categories whose cards keep their category's subject instead of each getting one
 # of its own (jeopardy_card_helpers.py). This is an opt-out, not a pin: a pin in
 # MANUAL_OVERRIDES keeps the CATEGORY's label but still lets each card show its own
@@ -582,7 +596,9 @@ def consolidate(
     result: dict[str, dict[str, str]] = {}
 
     for category, info in taxonomy.items():
-        raw_secondary = info.get("secondary_subject", "")
+        raw_secondary = MANUAL_SECONDARIES.get(
+            category, info.get("secondary_subject", "")
+        )
 
         # 0. Manual override wins unconditionally over LLM output
         if category in MANUAL_OVERRIDES:
