@@ -21,7 +21,7 @@ The rules that matter most (details in the deck doc):
 
 - Anki must be **closed** for every live-database script; they refuse to run otherwise. Never kill Anki — quit it.
 - Scores are percentiles over the current deck, so removing cards makes stored scores stale; a refresh then re-ranks some cards. Changes that would shift many cards' tiers are quantified and approved first.
-- `study_optimizer.py` rewrites card ease/due (scheduling data): never run it unasked.
+- `study_optimizer.py` rewrites card ease and `new_card_order.py` rewrites new-card order: never run either unasked.
 - The deck must stay under AnkiWeb's 314,572,800-byte collection ceiling.
 
 ## US Presidents

@@ -171,9 +171,7 @@ UNDECOMPOSED_LETTERS: Final[dict[str, str]] = {
 # Restore point the importer writes beside a live collection before changing it
 IMPORT_BACKUP_SUFFIX: Final[str] = ".pre-import-"
 
-# Anki round name (field 3) for the Final Jeopardy round. Its one clue/day is
-# handled specially in study_optimizer.py: pulled out of the day's category
-# group and interspersed across the new-card queue instead of being grouped.
+# Anki round name (field 3) for the Final Jeopardy round.
 ROUND_FINAL_JEOPARDY: Final[str] = "Final Jeopardy"
 
 # TSV round codes -> Anki round names
@@ -285,19 +283,19 @@ ANKI_COLLECTION_PATH: Final[str] = "~/.local/share/Anki2/Max/collection.anki2"
 # table, which holds a serialized `DeckConfig.Config` protobuf message (one
 # row shared by every deck in this collection). Sourced directly from Anki
 # 25.02.1's proto/anki/deck_config.proto — see configure_deck_options.py,
-# which uses these to defer review/relearning cards behind new cards so a
-# day's 5-card category group is never split up by a due review mid-burst.
+# which uses these to put reviews before new cards.
 DECKCONFIG_FIELD_NEW_CARD_GATHER_PRIORITY: Final[int] = 34
 DECKCONFIG_FIELD_NEW_CARD_SORT_ORDER: Final[int] = 32
 DECKCONFIG_FIELD_NEW_MIX: Final[int] = 30  # "New/review order" in deck options UI
 DECKCONFIG_FIELD_INTERDAY_LEARNING_MIX: Final[int] = 31
 
 # ReviewMix enum: 0=mix with reviews (default), 1=after reviews, 2=before reviews.
+DECKCONFIG_REVIEW_MIX_AFTER_REVIEWS: Final[int] = 1
 DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS: Final[int] = 2
 
 # NewCardGatherPriority values under which cards are gathered in ascending
-# `due`-position order (0=Deck, 1=LowestPosition) — required for the day-group
-# block ordering study_optimizer.py writes into `due` to actually take effect.
+# `due`-position order (0=Deck, 1=LowestPosition) — required for the order
+# new_card_order.py writes into `due` to take effect.
 # Every other value (random variants, or 2=HighestPosition which walks `due`
 # *backwards*) would scramble or invert it.
 DECKCONFIG_SAFE_GATHER_PRIORITIES: Final[frozenset[int]] = frozenset({0, 1})

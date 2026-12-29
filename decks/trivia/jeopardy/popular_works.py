@@ -8,7 +8,7 @@ other new card, most-asked names first. All other new cards keep their relative
 order. Only `due`, `mod` and `usn` of new cards in that deck change, plus
 `col.mod`.
 
-`study_optimizer.py` rewrites `due` for every new card, so rerun this after it.
+`new_card_order.py` keeps these cards at the front when it reorders the rest.
 
 Usage:
   python -m decks.trivia.jeopardy.popular_works --db DB --dry-run --report R.md

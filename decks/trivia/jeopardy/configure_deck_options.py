@@ -1,33 +1,22 @@
 #!/usr/bin/env python3
-"""Tune deck options: new-cards-before-reviews, and learn/relearn step timing.
+"""Tune deck options: reviews before new cards, and learn/relearn step timing.
 
-study_optimizer.py packs each day's up-to-5-clue category into consecutive
-`due` positions, but Anki's default deck option ("New/review order" = mix with
-reviews) interleaves new and review cards freely — a due review card can land
-in the middle of a 5-card group regardless of `due` order. This sets the
-"New/review order" (and the equivalent setting for interday learning/
-relearning cards) to "before reviews" for every deck options group in the
-collection, so new cards — and therefore whole category groups — are always
-shown before that day's reviews.
+Sets "New/review order" to "after reviews" for the named deck options presets, so
+due reviews are done before any new card is shown. With new cards first, new cards
+used up the session and reviews almost stopped (measured 2026-12-29, see
+JEOPARDY_PREP_DECK.md). "Interday learning/review order" stays "before reviews":
+those cards are already being learned, so they are not new cards.
 
 It also sets the learn/relearn step timings (`--learn-steps`/`--relearn-steps`,
-in minutes) — these don't affect grouping, but live in the same protobuf blob
-and are convenient to tune alongside it.
+in minutes), which live in the same protobuf blob.
 
-This is a one-time setting, not part of the regular refresh pipeline; re-running
-it is harmless (idempotent). Changing step timings only affects how long a
-step takes the next time a card reaches it — it does not reset any card's
-current progress (interval, due date, lapses, review history).
-
-What the review-mix change does NOT fix: a card you mark Again/Hard earlier in
-the SAME session re-enters the queue at its learning-step timer regardless of
-this setting — that's Anki's short-term relearning behavior, working as
-intended, and isn't controlled by deck options at all. Only cross-session
-reviews and multi-day relearning are deferred by this change.
+`--preset` is required, because other decks want their own order and timings. This
+is a one-time setting; running it again changes nothing. No card's progress
+(interval, due date, lapses, review history) is touched.
 
 Usage:
-  python -m decks.trivia.jeopardy.configure_deck_options [--db PATH] [--dry-run] [--no-backup]
-                                    [--preset NAME [NAME ...]]
+  python -m decks.trivia.jeopardy.configure_deck_options --preset NAME [NAME ...]
+                                    [--db PATH] [--dry-run] [--no-backup]
                                     [--learn-steps M [M ...]]
                                     [--relearn-steps M [M ...]]
 """
@@ -49,6 +38,7 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     DECKCONFIG_FIELD_RELEARN_STEPS,
     DECKCONFIG_LEARN_STEPS_MINUTES,
     DECKCONFIG_RELEARN_STEPS_MINUTES,
+    DECKCONFIG_REVIEW_MIX_AFTER_REVIEWS,
     DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS,
     DECKCONFIG_SAFE_GATHER_PRIORITIES,
     DECKCONFIG_SAFE_SORT_ORDERS,
@@ -106,7 +96,7 @@ def update_review_mix(config: bytes, *, dry_run: bool) -> tuple[bytes, bool]:
     if (gather_priority or 0) not in DECKCONFIG_SAFE_GATHER_PRIORITIES:
         logger.warning(
             "  ! new card gather priority is %s, not Deck/LowestPosition — "
-            "the day-category due order study_optimizer.py writes will NOT "
+            "the order new_card_order.py writes will NOT "
             "be respected. Fix this in Anki: Deck Options -> Display Order.",
             gather_priority,
         )
@@ -118,7 +108,7 @@ def update_review_mix(config: bytes, *, dry_run: bool) -> tuple[bytes, bool]:
             sort_order,
         )
 
-    changed = (new_mix or 0) != DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS or (
+    changed = (new_mix or 0) != DECKCONFIG_REVIEW_MIX_AFTER_REVIEWS or (
         interday_mix or 0
     ) != DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS
     if not changed:
@@ -127,19 +117,19 @@ def update_review_mix(config: bytes, *, dry_run: bool) -> tuple[bytes, bool]:
 
     if dry_run:
         logger.info(
-            "  would set new/review order and interday order to 'before reviews'"
+            "  would set new cards after reviews, interday learning before reviews"
         )
         return config, True
 
     config = protobuf_set_varint_field(
-        config, DECKCONFIG_FIELD_NEW_MIX, DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS
+        config, DECKCONFIG_FIELD_NEW_MIX, DECKCONFIG_REVIEW_MIX_AFTER_REVIEWS
     )
     config = protobuf_set_varint_field(
         config,
         DECKCONFIG_FIELD_INTERDAY_LEARNING_MIX,
         DECKCONFIG_REVIEW_MIX_BEFORE_REVIEWS,
     )
-    logger.info("  -> set new/review order and interday order to 'before reviews'")
+    logger.info("  -> set new cards after reviews, interday learning before reviews")
     return config, True
 
 
@@ -205,10 +195,10 @@ def main() -> None:
     parser.add_argument("--no-backup", action="store_true", help="skip the .bak copy")
     parser.add_argument(
         "--preset",
+        required=True,
         nargs="+",
         metavar="NAME",
-        help="Only touch these deck options presets, by name (default: all). "
-        "Anki decks other than Jeopardy usually want their own step timings.",
+        help="Deck options presets to change, by name, e.g. Jeopardy",
     )
     parser.add_argument(
         "--learn-steps",
@@ -236,18 +226,17 @@ def main() -> None:
 
     conn = connect_anki(db_path)
     rows = conn.execute("SELECT id, name, config FROM deck_config").fetchall()
-    if args.preset:
-        wanted = set(args.preset)
-        unknown = wanted - {name for _id, name, _cfg in rows}
-        if unknown:
-            logger.error(
-                "No such deck options preset(s): %s. Available: %s",
-                ", ".join(sorted(unknown)),
-                ", ".join(sorted(name for _id, name, _cfg in rows)),
-            )
-            conn.close()
-            sys.exit(1)
-        rows = [r for r in rows if r[1] in wanted]
+    wanted = set(args.preset)
+    unknown = wanted - {name for _id, name, _cfg in rows}
+    if unknown:
+        logger.error(
+            "No such deck options preset(s): %s. Available: %s",
+            ", ".join(sorted(unknown)),
+            ", ".join(sorted(name for _id, name, _cfg in rows)),
+        )
+        conn.close()
+        sys.exit(1)
+    rows = [r for r in rows if r[1] in wanted]
     logger.info("%d deck options group(s) to process", len(rows))
 
     updates: list[tuple[bytes, int, int]] = []

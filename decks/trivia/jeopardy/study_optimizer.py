@@ -1,8 +1,9 @@
 """Optimize Anki study scheduling by tuning ease factors and adding performance tags.
 
 Reads the live Anki collection DB, computes per-card and per-category accuracy from
-revlog, then writes back: updated ease factors, perf tags on notes, and reordered new
-card positions. Run with --analysis-only first to preview without writing.
+revlog, then writes back updated ease factors and perf tags on notes. It never
+touches card order: that is `new_card_order.py`. Run with --analysis-only first to
+preview without writing.
 """
 
 import argparse
@@ -24,8 +25,6 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     EASE_MIN,
     FIELD_AIR_DATE,
     FIELD_CATEGORY,
-    FIELD_ROUND,
-    FIELD_VALUE,
     FREQ_EASE_PENALTY,
     JEOPARDY_NOTETYPE_ID,
     MIN_REVIEWS_FOR_CARD_PERF,
@@ -33,18 +32,16 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     PERF_WEAK_THRESHOLD,
     PRIOR_ACCURACY,
     PRIOR_WEIGHT,
-    ROUND_FINAL_JEOPARDY,
     TOTAL_FIELDS,
     USN_PENDING,
     WEAKNESS_EASE_PENALTY,
     WEAKNESS_PRIORITY_BOOST,
 )
-from decks.trivia.jeopardy.jeopardy_db_helpers import connect_anki, strip_html_media
+from decks.trivia.jeopardy.jeopardy_db_helpers import connect_anki
 
 logger = logging.getLogger(__name__)
 
-_FREQ_SCORE_RE = re.compile(r'class="fq [hmlr]">(\d+)<')
-_VALUE_RE = re.compile(r"(\d[\d,]*)")
+_FREQ_SCORE_RE = re.compile(r'class="fq [^"]*">(\d+)<')
 _TIER_SCORE_FALLBACK: Final[dict[str, int]] = {
     "high": 75,
     "medium": 55,
@@ -69,8 +66,6 @@ class CardRecord(TypedDict):
     freq_score: int
     category: str
     air_date: str
-    round_name: str
-    value_rank: int
     subcat: str
     subject: str
     card_type: int
@@ -125,23 +120,6 @@ def _strip_perf_tags(tags: str) -> list[str]:
     return [t for t in tags.split() if not any(t.startswith(p) for p in _PERF_PREFIXES)]
 
 
-def parse_card_value(value_str: str) -> int:
-    """Extract the integer dollar amount from a Value field, for in-group sorting.
-
-    Two source formats are mixed in this collection: the legacy pre-2019 deck
-    writes daily doubles as "DD: $1,000" (comma thousands, "DD: " prefix), while
-    the jwolle1 post-2019 import writes plain "$1600" (no comma) for every clue
-    including daily doubles. A regex search over the digits handles both
-    uniformly rather than special-casing the prefix.
-
-    Returns -1 (sorts last under a descending sort) for blank or malformed
-    values (Final Jeopardy has no fixed value; a handful of legacy rows have
-    junk like "()").
-    """
-    m = _VALUE_RE.search(strip_html_media(value_str))
-    return int(m.group(1).replace(",", "")) if m else -1
-
-
 def load_card_stats(conn: sqlite3.Connection) -> dict[int, CardRecord]:
     """Load all Jeopardy cards with scheduling and note tag data."""
     cursor = conn.cursor()
@@ -169,15 +147,8 @@ def load_card_stats(conn: sqlite3.Connection) -> dict[int, CardRecord]:
     ) in cursor.fetchall():
         freq_tier, subcat, subject = _parse_tags(tags)
         parts = flds.split("\x1f")
-        # air_date is populated on every note, unlike Show number (blank for
-        # ~18% of the deck — see the grouping comment in main()), so it's
-        # read here for use as the day-grouping key.
         air_date = parts[FIELD_AIR_DATE].strip() if len(parts) > FIELD_AIR_DATE else ""
-        round_name = parts[FIELD_ROUND].strip() if len(parts) > FIELD_ROUND else ""
         category = parts[FIELD_CATEGORY].strip() if len(parts) > FIELD_CATEGORY else ""
-        value_rank = parse_card_value(
-            parts[FIELD_VALUE] if len(parts) > FIELD_VALUE else ""
-        )
         freq_score = _TIER_SCORE_FALLBACK.get(freq_tier, 30)
         if len(parts) > TOTAL_FIELDS:
             m = _FREQ_SCORE_RE.search(parts[TOTAL_FIELDS])
@@ -190,8 +161,6 @@ def load_card_stats(conn: sqlite3.Connection) -> dict[int, CardRecord]:
             "freq_score": freq_score,
             "category": category,
             "air_date": air_date,
-            "round_name": round_name,
-            "value_rank": value_rank,
             "subcat": subcat,
             "subject": subject,
             "card_type": card_type,
@@ -296,7 +265,7 @@ def accuracy_to_tier(accuracy: float) -> str:
 
 
 def study_priority(freq_score: int, subcat_accuracy: float) -> float:
-    """Rank a card for the new-card queue: game frequency, tilted toward weak areas.
+    """Rank a card for study: game frequency, tilted toward weak areas.
 
     The frequency score stays a pure "how likely is this to be asked" measure, so
     the personal-performance adjustment is applied here at ordering time instead.
@@ -304,41 +273,6 @@ def study_priority(freq_score: int, subcat_accuracy: float) -> float:
     answered at 95%.
     """
     return freq_score * (1.0 + WEAKNESS_PRIORITY_BOOST * (1.0 - subcat_accuracy))
-
-
-def interleave_blocks(
-    main: list[list[int]], sparse: list[list[int]]
-) -> list[list[int]]:
-    """Spread `sparse` blocks evenly across `main`, preserving each side's own order.
-
-    Used to intersperse Final Jeopardy cards (each a 1-card `sparse` block) among
-    the day-category groups (each a `main` block of up to 5 card IDs, already
-    value-sorted) at a roughly constant cadence — "every once in a while" rather
-    than wherever they happen to fall when everything is ranked by raw score
-    (Final Jeopardy's 4x stake multiplier would otherwise cluster them all at
-    the front of the queue).
-
-    A block is a `list[int]` of card IDs meant to be shown consecutively; both
-    `main` and `sparse` are lists of such blocks. Neither list is re-sorted —
-    ordering within and across blocks is decided by the caller.
-    """
-    if not sparse:
-        return list(main)
-    if not main:
-        return list(sparse)
-    result: list[list[int]] = []
-    step = len(main) / len(sparse)
-    next_threshold = step
-    sparse_idx = 0
-    for i, block in enumerate(main, start=1):
-        result.append(block)
-        while sparse_idx < len(sparse) and i >= next_threshold:
-            result.append(sparse[sparse_idx])
-            sparse_idx += 1
-            next_threshold += step
-    # Floating-point rounding can leave the last sparse item(s) unplaced.
-    result.extend(sparse[sparse_idx:])
-    return result
 
 
 def compute_ease(freq_tier: str, weakness_tier: str) -> int:
@@ -352,17 +286,14 @@ def apply_updates(
     conn: sqlite3.Connection,
     ease_updates: list[tuple[int, int]],
     tag_updates: list[tuple[str, int]],
-    due_updates: list[tuple[int, int]],
 ) -> None:
-    """Write ease, tag, and due updates in a single transaction.
+    """Write ease and tag updates in a single transaction.
 
     Every row is stamped `usn = USN_PENDING` and given a fresh `mod`. This is
     what makes the changes *syncable*: Anki decides what to upload by comparing
     each row's `usn` against the collection's, so a row rewritten in place with
     its original `usn` is considered already-uploaded and is silently never
-    sent. Without this the reordered `due` positions stayed on this machine
-    only — the desktop showed correct day-category groups while every synced
-    device kept the old order (and so kept serving one giant category run).
+    sent, so other devices would keep the old values.
 
     Note that `smart_prep.py` gets away without per-row `usn` stamping only
     because it also bumps `col.scm`, forcing a full sync that re-uploads
@@ -378,10 +309,6 @@ def apply_updates(
         conn.executemany(
             "UPDATE notes SET tags = ?, mod = ?, usn = ? WHERE id = ?",
             [(tags, now, USN_PENDING, nid) for tags, nid in tag_updates],
-        )
-        conn.executemany(
-            "UPDATE cards SET due = ?, mod = ?, usn = ? WHERE id = ?",
-            [(due, now, USN_PENDING, cid) for due, cid in due_updates],
         )
         # Mark the collection itself modified so Anki notices pending changes.
         conn.execute("UPDATE col SET mod = ?", (int(time.time() * 1000),))
@@ -547,8 +474,6 @@ def main() -> None:
     tag_updates_by_note: dict[int, str] = {}
     ease_deltas: list[int] = []
     perf_counts: dict[str, int] = defaultdict(int)
-    cat_groups: dict[tuple[str, str, str], list[tuple[float, int]]] = defaultdict(list)
-    fj_cards: list[tuple[float, int]] = []
 
     for rec in cards.values():
         note_id = rec["note_id"]
@@ -579,62 +504,6 @@ def main() -> None:
                     " " + " ".join(merged) + " " if merged else ""
                 )
 
-        if rec["card_type"] == 0 and not rec["archived"]:
-            priority = study_priority(rec["freq_score"], subcat_acc)
-            if rec["round_name"] == ROUND_FINAL_JEOPARDY:
-                # No grouping partner (one clue/day), and its 4x stake
-                # multiplier would otherwise cluster every FJ card at the
-                # front of the queue if ranked in with everything else by raw
-                # score. Held out and interspersed evenly below instead.
-                fj_cards.append((priority, card_id))
-            else:
-                # Grouped by air_date rather than Show number: the post-2019
-                # jwolle1 import (see update_collection.py) never populates
-                # Show number, so that field is blank for ~18% of the deck —
-                # every blank-Show-number card sharing a reused category name
-                # (e.g. "AMERICAN HISTORY") collapsed into one giant group
-                # spanning years of games. air_date is populated on every
-                # note. round_name is included too, to keep the (rare) case
-                # of the same category name reused in both rounds on the same
-                # day from merging into a single 10-card group.
-                group_key = (rec["air_date"], rec["round_name"], rec["category"])
-                cat_groups[group_key].append((priority, card_id))
-
-    # Order each day's category group by descending dollar value ($1000 ->
-    # $800 -> ...), tie-broken by study priority then card ID for determinism.
-    # (compute_stake_multiplier already used this hierarchy to weight the
-    # frequency score — this is purely presentation order within the group.)
-    scored_groups: list[tuple[float, list[int]]] = []
-    for card_entries in cat_groups.values():
-        ordered = sorted(
-            card_entries,
-            key=lambda e: (-cards[e[1]]["value_rank"], -e[0], e[1]),
-        )
-        block = [card_id for _score, card_id in ordered]
-        scored_groups.append((sum(score for score, _ in card_entries), block))
-
-    # Sort the groups themselves by total freq score (highest first) — same
-    # weakness-weighted priority as before, now decoupled from within-group
-    # (value) order.
-    sorted_groups = [
-        block
-        for _total, block in sorted(scored_groups, key=lambda x: x[0], reverse=True)
-    ]
-
-    # Rank Final Jeopardy cards among themselves the same way, then spread
-    # them evenly across the whole queue so they show up every once in a
-    # while rather than all at once.
-    fj_blocks = [
-        [card_id] for _score, card_id in sorted(fj_cards, key=lambda e: (-e[0], e[1]))
-    ]
-    merged_blocks = interleave_blocks(sorted_groups, fj_blocks)
-
-    due_updates: list[tuple[int, int]] = []
-    pos = 1
-    for block in merged_blocks:
-        for card_id in block:
-            due_updates.append((pos, card_id))
-            pos += 1
     tag_updates: list[tuple[str, int]] = [
         (tags, nid) for nid, tags in tag_updates_by_note.items()
     ]
@@ -646,13 +515,12 @@ def main() -> None:
         conn.close()
         return
 
-    apply_updates(conn, ease_updates, tag_updates, due_updates)
+    apply_updates(conn, ease_updates, tag_updates)
     conn.close()
     logger.info(
-        "Done: %d ease updates, %d tag updates, %d due reorders",
+        "Done: %d ease updates, %d tag updates",
         len(ease_updates),
         len(tag_updates),
-        len(due_updates),
     )
 
 

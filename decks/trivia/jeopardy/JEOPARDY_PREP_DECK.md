@@ -19,10 +19,12 @@ python -m decks.trivia.jeopardy.smart_prep jeopardy_smart_prep.colpkg jeopardy_s
 #    File → Import → select jeopardy_smart_prep.apkg
 #    Tick "Import even if existing note has same key"
 
-# 3. Close Anki, then apply card ordering
+# 3. Close Anki, then set ease and order the new cards
 python -m decks.trivia.jeopardy.study_optimizer
+python -m decks.trivia.jeopardy.new_card_order --db "$HOME/.local/share/Anki2/Max/collection.anki2"
+python -m decks.trivia.jeopardy.popular_works --db "$HOME/.local/share/Anki2/Max/collection.anki2"
 
-# 4. One-time: make new cards show before reviews (see Study Queue Ordering)
+# 4. One-time: put reviews before new cards (see Study Queue Ordering)
 python -m decks.trivia.jeopardy.configure_deck_options --preset Jeopardy
 ```
 
@@ -36,7 +38,8 @@ Your card content is never touched — only the frequency badge (field 14), the 
 # Close Anki first, then:
 python -m decks.trivia.jeopardy.smart_prep --live-db "~/.local/share/Anki2/Max/collection.anki2"
 python -m decks.trivia.jeopardy.archive_dead_cards     # park dead cards in the Archive subdeck
-python -m decks.trivia.jeopardy.study_optimizer        # ease tuning + weakness-weighted new-card order
+python -m decks.trivia.jeopardy.study_optimizer        # ease tuning + perf tags; card order untouched
+python -m decks.trivia.jeopardy.new_card_order --db "$HOME/.local/share/Anki2/Max/collection.anki2"
 ```
 
 Each script writes `collection.anki2.bak` before making changes, and refuses to run while Anki is open.
@@ -122,10 +125,11 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `link_checker.py`              | `check` asks J-Archive which media links are dead, a batch at a time; `apply` marks the confirmed-dead ones (see _Dead media links_) |
 | `jeopardy_link_helpers.py`     | Pure logic behind `link_checker.py`: URL finding, verdicts, batch order, the clue/Links rewrite              |
 | `tests/`                       | `python -m pytest decks/trivia/jeopardy/tests -q` — reclassification rule, per-card subjects, end-to-end refresh, the verify guard |
-| `study_optimizer.py`           | Ease tuning + perf tags + day-category grouped/value-sorted new-card `due` order                             |
-| `popular_works.py`             | Puts two cards for each most-asked work or person at the front of the new queue; rerun after `study_optimizer.py` (see _Most-asked works and people_) |
+| `study_optimizer.py`           | Ease tuning + perf tags; never changes card order |
+| `new_card_order.py`            | New-card order: one card per new answer, most-asked first; never changes ease (see _Study Queue Ordering_) |
+| `popular_works.py`             | Puts two cards for each most-asked work or person at the front of the new queue (see _Most-asked works and people_) |
 | `data/popular_works.json`      | The reviewed lists: name, type, aliases, counts                                                              |
-| `configure_deck_options.py`    | One-time: new cards before reviews; `--preset` scopes it (see _Study Queue Ordering_)                        |
+| `configure_deck_options.py`    | One-time: reviews before new cards; `--preset` required (see _Study Queue Ordering_)                        |
 | `jeopardy_consts.py`           | All constants: field indices, tier thresholds, recency weights, subjects                                     |
 | `jeopardy_types.py`            | TypedDicts: `CategoryClassification`, `NoteRow`, `AnkiCardRow`, etc.                                         |
 | `jeopardy_db_helpers.py`       | extract/repack .colpkg, SQLite helpers                                                                       |
@@ -579,17 +583,36 @@ Notes: a clue anchor whose URL is not in the Links field (one card, hand-repaire
 
 ## Study Queue Ordering
 
-`study_optimizer.py` doesn't just rank new cards individually — it groups each day's on-air category into a block so related clues surface together instead of being scattered across the deck.
+> **Status: live since 2026-12-29**: 420,488 card rows changed position; review log, notes, ease and all other fields identical before and after. Restore point: `collection.anki2.pre-new-card-order-20261229-160219`. It reaches other devices with the next AnkiWeb **upload**.
 
-**Groups are up to 5 clues from one category board on one day** (`air_date`, `round`, on-air `category`), ordered **by dollar value, descending** ($1000 → $800 → … or $2000 → $1600 → … in Double Jeopardy) — highest-stakes clue first. Groups themselves are still ordered by the existing weakness-weighted frequency score (highest-priority category first; see _Blended Frequency Score_ above), so this changes _presentation order within and around_ a category, not which categories are prioritized.
+`new_card_order.py` sets the order of new cards, and nothing else. `study_optimizer.py` sets ease and `perf:` tags, and no longer touches order.
 
-**Final Jeopardy is held out and interspersed, not grouped.** It's one clue/day with a 4x stake multiplier — grouped in with everything else, its outsized score would cluster every Final Jeopardy clue at the very front of the queue instead of spreading them out. Instead, FJ clues are ranked among themselves by the same priority score, then spread evenly across the whole queue (`interleave_blocks()`) so they show up every once in a while — measured at a steady ~14-15 groups apart (roughly one every 60-70 cards) on the current collection.
+**Each new card is a new answer, most-asked first** (chosen by the user 2026-12-29). The queue is built in rounds: one card for every answer not yet studied, ranked by how often that answer was the response since 2020 in the clue dataset; then a second card for each, and so on. An answer already studied starts one round later. Within an answer, direct clues come before wordplay, clues with a dead or unchecked picture come last, then higher score with the weak-area boost. The `popular_works.py` picks at the front keep their positions.
 
-### Fixed 2026-07-29: groups were spanning years, not days
+```bash
+python -m decks.trivia.jeopardy.new_card_order --db "$HOME/.local/share/Anki2/Max/collection.anki2" --dry-run --report threads/new_card_order.md
+```
 
-Groups were previously keyed on `(Show number, category)`. Show number (field 0) is blank on **~81,652 cards (18% of the deck)** — every clue merged in from the jwolle1 post-2019 TSV, via `update_collection.py`, which has no show-number column in its source data (`clue_to_note_fields()` deliberately leaves it `""`). With Show number blank, the group key collapsed to `("", category)` for all of them, so every reused broad category name — "AMERICAN HISTORY", "POTPOURRI", "BEFORE & AFTER" — merged into one group spanning years of games, exactly the symptom reported: a single category flooding the queue with unrelated clues from many different air dates.
+Drop `--dry-run` to write. It needs Anki closed, rolls back if anything but new-card positions changes, and compacts the file afterwards (without that, a full reorder left it at 316.5 MB, over AnkiWeb's limit). It makes no restore point: copy the collection first.
 
-Fixed by keying groups on `(air_date, round, category)` instead — `air_date` is populated on **every** note, so it's a reliable per-game identifier regardless of source. `round` is included too, guarding the rare case (107 instances found) of the same category name reused in both the Jeopardy and Double Jeopardy rounds on the same day, which would otherwise merge into one 10-card group. Verified against the live collection: 0 of 90,465 resulting groups exceed 5 cards or span more than one category/air_date.
+Measured 2026-12-29 on a copy, for the cards after the 400 picks. "Covers" counts how often the new answers were the response in 2020+ clues:
+
+| Order | Repeats, next 300 / 1,500 | Covers, next 300 / 1,500 | Wordplay, next 1,500 |
+| --- | --- | --- | --- |
+| Old order (same-category groups by total score) | 41% / 44% | 1,225 / 5,262 | 5% |
+| Old rule rerun with the score bug fixed | 57% / 58% | 910 / 4,443 | 6% |
+| Same-category groups by average score, seen answers moved back | 0% / 0% | 2,265 / 9,617 | 25% |
+| The same without wordplay, 3+ cards left per group | 0% / 0% | 2,136 / 8,654 | 0% |
+| One card per answer, by score | 0% / 0% | 2,810 / 11,455 | 1% |
+| **One card per answer, most-asked (chosen; as built)** | 0% / 0% | 4,288 / 13,441 | 0% |
+
+Ranking on 2020-2023 and grading on 2024+ clues, most-asked beat score over 300 cards (1,402 against 1,119) and was level over 1,500 (4,431 against 4,577).
+
+**Limits:** one spelling can mean several things (Columbia the river and the university, Jackson the city and the people), and only one of them gets a first-round card.
+
+**Score bug fixed 2026-12-29:** `study_optimizer.py` looked for `class="fq h"`, but badges carry a subject code (`fq h s9`) too, so it missed the real score on 97% of cards and gave every card of a tier the same one. That affected order only, not ease.
+
+The July 2026 same-category groups (one day's category together, highest value first, Final Jeopardy spread out) were given up for this order.
 
 ### Most-asked works and people (`popular_works.py`)
 
@@ -599,7 +622,7 @@ Fixed by keying groups on `(air_date, round, category)` instead — `air_date` i
 
 For each name the script takes two unstudied, unsuspended Smart Prep cards that test different facts (direct clues before wordplay, then higher score, then newer), skipping clues whose picture or clip is not known to work. Names go most-asked first with types mixed, and a name's two cards sit at least 50 positions apart. On 2026-12-29 that was 400 cards. They take free positions just below the first other new card, so only `due`, `mod` and `usn` of those cards (and `col.mod`) change; the script rolls back if anything else does, and refuses to write while Anki is open.
 
-**`study_optimizer.py` rewrites `due` for every new card, so rerun this after it.** `verify_refresh compare` hashes whole card rows and will report this script's changes as `CHANGED`; the script does its own check.
+`new_card_order.py` keeps these cards at the front. Rerunning this script picks fresh cards for names whose cards you have studied. `verify_refresh compare` hashes whole card rows and will report this script's changes as `CHANGED`; the script does its own check.
 
 ```bash
 python -m decks.trivia.jeopardy.popular_works --db "$HOME/.local/share/Anki2/Max/collection.anki2" --dry-run --report threads/popular_works.md
@@ -608,21 +631,15 @@ python -m decks.trivia.jeopardy.popular_works --db "$HOME/.local/share/Anki2/Max
 
 ### One-time setup: `configure_deck_options.py`
 
-> **Measured 2026-12-29: "new before reviews" stopped reviews almost completely.** With 50 new cards a day allowed and a median of 6 answers on a study day, new cards use up the session. From August to December 2026 the user saw 494 new cards and did 53 reviews (July alone: 213). 1,980 of 2,648 review cards are overdue, most by more than 90 days. In 2026, reviews passed 91% of the time after an 8 to 30 day gap and 59% after 91 to 365 days. **Recommended to the user: reviews first, 10 new and 40 reviews a day.** They set it in Anki's deck options. Do not run the command below without asking them: it puts new cards first again.
-
-Grouping cards via `due` order only controls which cards get pulled _from the new-card pool_ — by default, Anki still freely interleaves due reviews in between them, so a review card could land in the middle of a 5-card group. Run once:
-
 ```bash
 python -m decks.trivia.jeopardy.configure_deck_options --preset Jeopardy
 ```
 
-This sets **New/review order** (and the equivalent interday-learning-mix setting) to **"before reviews"**, so new cards — and therefore whole category groups — are always exhausted before that day's review/relearning cards. It's idempotent (safe to re-run) and isn't part of the regular refresh loop.
+Sets **New/review order** to **after reviews**, so due reviews come before new cards, and sets the learning steps. `--preset` is required, so no other deck's options can change by accident. Both were chosen by the user on 2026-12-29. Live on the Jeopardy preset since 2026-12-29 (restore point `collection.anki2.pre-reviews-first-20261229-160412`). `--dry-run` reports the current values and warns if the gather or sort order would ignore card positions.
 
-Without `--preset` it applies to **every** deck options group in the collection, which will also retune unrelated decks (Chinese, French, …) that want their own step timings. Pass the preset name.
+> **Why reviews first (measured 2026-12-29):** with 50 new cards a day allowed and a median of 6 answers on a study day, new cards used up the session. From August to December 2026 the user saw 494 new cards and did 53 reviews (July alone: 213). 1,980 of 2,648 review cards are overdue, most by more than 90 days. In 2026, reviews passed 91% of the time after an 8 to 30 day gap and 59% after 91 to 365 days. Suggested limits: 10 new and 40 reviews a day, set in Anki's deck options.
 
-> **This setting lives on the preset, not the deck — creating a new preset silently reverts it.** Assigning `Jeopardy Smart Prep` to a freshly-created options preset in the Anki GUI starts it from Anki's stock defaults ("mix with reviews", learn 1m/10m), regardless of what the old preset had. This is not theoretical: it happened between 2026-07-29 and 2026-08-01 and made a study session look like the grouping fix had failed, when the `due` order was in fact correct the whole time. If groups start getting interrupted again, check the preset first with `python -m decks.trivia.jeopardy.configure_deck_options --dry-run` — it reports the current values for every preset and warns if the gather/sort order would break `due` ordering.
-
-**What this can't fix:** a card you mark Again/Hard earlier in the _same session_ re-enters the queue on its own learning-step timer regardless of this setting — that's Anki's short-term relearning behavior working as intended (you got it wrong; it's supposed to come back soon), and no deck option suppresses it. Only cross-session reviews and multi-day relearning are deferred behind new cards.
+> **The setting lives on the preset, not the deck.** Assigning the deck to a new preset in Anki silently returns it to Anki's defaults, as happened between 2026-07-29 and 2026-08-01.
 
 ---
 
@@ -682,7 +699,7 @@ Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 8
 - [x] **Topic-liveness + card-age decay** — outdated material now scores low; see Algorithm above
 - [x] **Archive dead cards** — 42,886 cards (9.5%) parked in the Archive subdeck
 - [x] **Weakness-weighted card ordering** — `study_priority()` in `study_optimizer.py`
-- [x] **Day-category grouping, value order, Final Jeopardy interspersion** — fixed 2026-07-29: groups were keyed on `(Show number, category)`, but Show number is blank on 18% of the deck (the jwolle1 post-2019 import has no show-number column), collapsing every reused broad category name into one group spanning years of games. Regrouped on `(air_date, round, category)` — verified 0 of 90,465 groups now exceed 5 cards or span more than one category/date. Also added descending-value sort within each group and even interspersion of Final Jeopardy cards (`interleave_blocks()`). See _Study Queue Ordering_ above. New one-time script `configure_deck_options.py` sets deck options so new cards show before reviews.
+- [x] **Day-category grouping, value order, Final Jeopardy interspersion** — (replaced 2026-12-29 by `new_card_order.py`) fixed 2026-07-29: groups were keyed on `(Show number, category)`, but Show number is blank on 18% of the deck (the jwolle1 post-2019 import has no show-number column), collapsing every reused broad category name into one group spanning years of games. Regrouped on `(air_date, round, category)` — verified 0 of 90,465 groups now exceed 5 cards or span more than one category/date. Also added descending-value sort within each group and even interspersion of Final Jeopardy cards (`interleave_blocks()`). See _Study Queue Ordering_ above. New one-time script `configure_deck_options.py` sets deck options so new cards show before reviews.
 
 ### Score Improvements
 
@@ -718,7 +735,7 @@ Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 8
   - Live 2026-12-29 (restore point `collection.anki2.pre-import-20261229-141005`): `update_collection NEW.tsv --live-db DB --previous-tsv OLD` adds 14,179 clues (new in the 42 release and not in the deck); 1,695 new categories classified. With the backslash and accent fixes (both now in `normalize_answer`, accepted by the user) 25,308 existing cards change tier; 310,329,344 bytes after VACUUM.
   - The deck lacks about 128,750 clues from 1984–2019 that the dataset has (1,493 air dates are absent altogether). About 110 MB: they do not fit under the AnkiWeb ceiling.
 
-- [ ] **New-card order (thread J4, waits for J2 and J1)** — measured 2026-12-29 on a copy, next 1,500 new cards: 40% repeat an answer already seen or earlier in the queue, and 14% are `low`/`rare`. Re-running `study_optimizer.py` as it is gives 32% and 0%, but the new answers then cover fewer 2020+ clues (3,722 against 4,855). One card per unseen answer covers 12,162, at the cost of the same-category groups. "Covers" counts how often those answers were the response in 2020+ clues.
+- [x] **New-card order (thread J4)** — live 2026-12-29 (`new_card_order.py`). Figures: _Study Queue Ordering_.
 
 ### Study Experience
 
