@@ -35,6 +35,7 @@ DECK_TARGET_NAME: Final[str] = "Jeopardy Smart Prep"
 DECK_ARCHIVE_NAME: Final[str] = "Jeopardy Smart Prep::Archive"
 
 # Anki sentinel values.
+RATING_EASY: Final[int] = 4  # revlog.ease; Easy on a new card means "knew it"
 USN_PENDING: Final[int] = -1  # "modified locally, not yet synced"
 GRAVE_TYPE_DECK: Final[int] = 2  # graves.type for a deleted deck
 
@@ -82,49 +83,47 @@ TIER_BADGE_CLASS: Final[dict[str, str]] = {
 }
 BADGE_STYLE_MARKER: Final[str] = "fq-badge-css"
 
-# Recency weights by year (1984-2026)
-# Updated to reflect actual data: 1984-2019 in current collection,
-# 2020-2025 in supplemental dataset
-RECENCY_WEIGHTS: Final[dict[int, float]] = {
-    **{y: 1.0 for y in range(2020, 2027)},  # 2020-2026: peak weight
-    2019: 0.8,
-    2018: 0.6,
-    2017: 0.5,
-    2016: 0.4,
-    **{y: 0.3 for y in range(2010, 2016)},  # 2010-2015
-    **{y: 0.2 for y in range(1984, 2010)},  # pre-2010
-}
+# A year weight is looked up by AGE, in years before the newest clue in the deck,
+# so the windows move forward with each import. Each table lists (oldest age in
+# the band, weight), youngest band first; anything older takes the default.
+RECENCY_WEIGHTS: Final[tuple[tuple[int, float], ...]] = (
+    (6, 1.0),
+    (7, 0.8),
+    (8, 0.6),
+    (9, 0.5),
+    (10, 0.4),
+    (16, 0.3),
+)
+RECENCY_DEFAULT: Final[float] = 0.2
 
 # Era tag boundaries
 ERA_RECENT_START: Final[int] = 2020
 ERA_MODERN_START: Final[int] = 2010
 
 # --- Topic liveness -------------------------------------------------------
-# Keyed by the most recent year an ANSWER appeared anywhere in the corpus.
-# This is the sharpest "still relevant?" signal: an answer that stopped showing
-# up in 1994 is dead no matter how often it appeared back then, whereas one last
-# seen in 2024 is live regardless of how old the individual card is.
-LIVENESS_WEIGHTS: Final[dict[int, float]] = {
-    **{y: 1.00 for y in range(2020, 2027)},
-    **{y: 0.85 for y in range(2015, 2020)},
-    **{y: 0.65 for y in range(2010, 2015)},
-    **{y: 0.45 for y in range(2005, 2010)},
-    **{y: 0.30 for y in range(2000, 2005)},
-    **{y: 0.15 for y in range(1984, 2000)},
-}
+# Keyed by the age of the most recent year an ANSWER appeared anywhere in the
+# corpus. This is the sharpest "still relevant?" signal: an answer that stopped
+# showing up decades ago is dead no matter how often it appeared back then,
+# whereas one seen lately is live regardless of how old the individual card is.
+LIVENESS_WEIGHTS: Final[tuple[tuple[int, float], ...]] = (
+    (6, 1.00),
+    (11, 0.85),
+    (16, 0.65),
+    (21, 0.45),
+    (26, 0.30),
+)
 LIVENESS_DEFAULT: Final[float] = 0.15
 
 # --- Card age decay -------------------------------------------------------
-# Keyed by the card's OWN air year. Deliberately gentler than liveness: an old
-# clue about a still-live topic is only slightly less useful (phrasing drifts),
-# so this nudges rather than dominates.
-CARD_AGE_WEIGHTS: Final[dict[int, float]] = {
-    **{y: 1.00 for y in range(2020, 2027)},
-    **{y: 0.95 for y in range(2015, 2020)},
-    **{y: 0.90 for y in range(2010, 2015)},
-    **{y: 0.80 for y in range(2000, 2010)},
-    **{y: 0.70 for y in range(1984, 2000)},
-}
+# Keyed by the age of the card's OWN air year. Deliberately gentler than liveness:
+# an old clue about a still-live topic is only slightly less useful (phrasing
+# drifts), so this nudges rather than dominates.
+CARD_AGE_WEIGHTS: Final[tuple[tuple[int, float], ...]] = (
+    (6, 1.00),
+    (11, 0.95),
+    (16, 0.90),
+    (26, 0.80),
+)
 CARD_AGE_DEFAULT: Final[float] = 0.70
 
 # --- Archive (dead-card) thresholds --------------------------------------

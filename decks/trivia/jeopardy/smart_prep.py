@@ -61,6 +61,7 @@ from decks.trivia.jeopardy.jeopardy_consts import (
     FIELD_AIR_DATE,
     LIVENESS_DEFAULT,
     LIVENESS_WEIGHTS,
+    RECENCY_DEFAULT,
     FIELD_ANSWER,
     FIELD_CATEGORY,
     FIELD_DAILY_DOUBLE,
@@ -157,24 +158,49 @@ def get_year_from_date(air_date: str) -> int:
         return 0
 
 
-def recency_weight(year: int) -> float:
-    """Recency weight for a year (0.0 if outside the known range)."""
-    return RECENCY_WEIGHTS.get(year, 0.0)
+def newest_year(meta: dict[int, NoteMeta]) -> int:
+    """The latest air year in the corpus, which every year weight counts back from.
+
+    Raises:
+        ValueError: if no note has a readable air date.
+    """
+    newest = max((year for *_, year, _stake in meta.values()), default=0)
+    if newest <= 0:
+        raise ValueError("No note has an air date, so no year can be weighted")
+    return newest
 
 
-def liveness_weight(last_seen_year: int) -> float:
+def weight_for_age(
+    year: int,
+    newest: int,
+    bands: tuple[tuple[int, float], ...],
+    default: float,
+) -> float:
+    """The weight of the first band reaching back to `year`, else `default`."""
+    age = newest - year
+    return next((weight for oldest, weight in bands if age <= oldest), default)
+
+
+def recency_weight(year: int, newest: int) -> float:
+    """Recency weight for a year (0.0 for a note with no air date)."""
+    if year <= 0:
+        return 0.0
+    return weight_for_age(year, newest, RECENCY_WEIGHTS, RECENCY_DEFAULT)
+
+
+def liveness_weight(last_seen_year: int, newest: int) -> float:
     """How alive a topic still is, from the last year its answer appeared.
 
     Answers whose most recent appearance is decades old are effectively retired,
     however often they came up at the time. This is the primary "no longer
     relevant" discriminator.
     """
-    return LIVENESS_WEIGHTS.get(last_seen_year, LIVENESS_DEFAULT)
+    return weight_for_age(last_seen_year, newest, LIVENESS_WEIGHTS, LIVENESS_DEFAULT)
 
 
-def card_age_weight(year: int) -> float:
+def card_age_weight(year: int, newest: int) -> float:
     """Mild decay on a card's own air year (phrasing drifts over time)."""
-    return CARD_AGE_WEIGHTS.get(year, CARD_AGE_DEFAULT)
+    return weight_for_age(year, newest, CARD_AGE_WEIGHTS, CARD_AGE_DEFAULT)
 
 
 def build_answer_last_seen(meta: dict[int, NoteMeta]) -> dict[str, int]:
@@ -197,14 +223,16 @@ def build_answer_last_seen(meta: dict[int, NoteMeta]) -> dict[str, int]:
     return {k: max(v) for k, v in merge_plural_variants(dict(years_by_key)).items()}
 
 
-def topic_liveness_for(answer_key: str, answer_last_seen: dict[str, int]) -> float:
+def topic_liveness_for(
+    answer_key: str, answer_last_seen: dict[str, int], newest: int
+) -> float:
     """Liveness for an answer, checking its plural-folded form as a fallback."""
     if not answer_key:
         return LIVENESS_DEFAULT
     last = answer_last_seen.get(answer_key)
     if last is None and answer_key.endswith("s"):
         last = answer_last_seen.get(answer_key[:-1])
-    return liveness_weight(last) if last is not None else LIVENESS_DEFAULT
+    return liveness_weight(last, newest) if last is not None else LIVENESS_DEFAULT
 
 
 def get_era_tag(year: int) -> str:
@@ -550,6 +578,7 @@ def build_frequency_tables(
     subcat_score: dict[str, float] = defaultdict(float)
     subject_score: dict[str, float] = defaultdict(float)
     secondary_subject_score: dict[str, float] = defaultdict(float)
+    newest = newest_year(meta)
     for (
         answer_key,
         subcat_key,
@@ -559,7 +588,7 @@ def build_frequency_tables(
         year,
         stake_mult,
     ) in meta.values():
-        weight = recency_weight(year) * stake_mult
+        weight = recency_weight(year, newest) * stake_mult
         if answer_key:
             answer_score[answer_key] += weight
         subcat_score[subcat_key] += weight
@@ -669,6 +698,7 @@ def score_notes(
     pct_s = make_percentile_fn(list(sv.values()))
 
     # Stages 1-2: topic blend, then decay by topic liveness and card age.
+    newest = newest_year(meta)
     decayed: dict[int, float] = {}
     for nid, m in meta.items():
         answer_key, _ck, _subj, _lbl, _sec, year, _stake = m
@@ -677,8 +707,8 @@ def score_notes(
             + WEIGHT_SUBCATEGORY * pct_c(cv[nid])
             + WEIGHT_SUBJECT * pct_s(sv[nid])
         )
-        liveness = topic_liveness_for(answer_key, answer_last_seen)
-        decayed[nid] = blended * liveness * card_age_weight(year)
+        liveness = topic_liveness_for(answer_key, answer_last_seen, newest)
+        decayed[nid] = blended * liveness * card_age_weight(year, newest)
 
     # Stage 3: re-rank so the published score is a true percentile.
     pct_final = make_percentile_fn(list(decayed.values()))

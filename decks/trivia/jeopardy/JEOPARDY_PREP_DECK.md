@@ -126,7 +126,7 @@ Everything below lives in this folder (`decks/trivia/jeopardy/`) and runs as a m
 | `jeopardy_link_helpers.py`     | Pure logic behind `link_checker.py`: URL finding, verdicts, batch order, the clue/Links rewrite              |
 | `tests/`                       | `python -m pytest decks/trivia/jeopardy/tests -q` — reclassification rule, per-card subjects, end-to-end refresh, the verify guard |
 | `study_optimizer.py`           | Ease tuning + perf tags; never changes card order |
-| `new_card_order.py`            | New-card order: one card per new answer, most-asked first; never changes ease (see _Study Queue Ordering_) |
+| `new_card_order.py`            | New-card order: likely answers first, weak and strong topics mixed; never changes ease (see _Study Queue Ordering_ and _Predictive Study Priority_) |
 | `popular_works.py`             | Puts two cards for each most-asked work or person at the front of the new queue (see _Most-asked works and people_) |
 | `data/popular_works.json`      | The reviewed lists: name, type, aliases, counts                                                              |
 | `configure_deck_options.py`    | One-time: reviews before new cards; `--preset` required (see _Study Queue Ordering_)                        |
@@ -180,14 +180,15 @@ raw = topic × liveness_weight(answer_last_seen_year) × card_age_weight(card_ai
 | low    | 15–39 | `freq:low`    |
 | rare   | < 15  | `freq:rare`   |
 
-### Recency Weights
+### Year Weights
 
-```python
-{y: 1.0 for y in range(2020, 2027)}   # peak
-2019: 0.8,  2018: 0.6,  2017: 0.5,  2016: 0.4
-{y: 0.3 for y in range(2010, 2016)}
-{y: 0.2 for y in range(1984, 2010)}
-```
+All three year weights (recency, liveness, card age) are looked up by **age**: the newest air year in the deck minus the clue's year. Nothing names a calendar year, so an import of a new year moves every window forward by one. The bands are in `jeopardy_consts.py`; recency is:
+
+| Age (years) | 0–6 | 7 | 8 | 9 | 10 | 11–16 | 17+ |
+| ----------- | --- | --- | --- | --- | --- | ----- | --- |
+| Weight      | 1.0 | 0.8 | 0.6 | 0.5 | 0.4 | 0.3   | 0.2 |
+
+The window moves on the first clue of a new year, however few clues that year has yet.
 
 ### Stake Multipliers (Round & Value)
 
@@ -577,6 +578,8 @@ python -m decks.trivia.jeopardy.link_checker apply
 
 A URL is **dead** only on a 404/410, **alive** only on a 200 that is not a web page, and anything else (a timeout, a server error, a 200 page) is retried in a later batch. A 403, 429 or 503 ends the batch, since the site is asking us to stop. `apply` is safe to repeat after every batch: a marked link is no longer a URL, so it is never marked twice.
 
+Scratch rehearsal 2026-12-29 (copy of the collection, Anki closed): `apply` confirmed 399 URLs dead and marked 335 notes. Review log, cards, note ids and models identical; only Question (field 9) and Links (field 10) changed, plus tags on the same 335 notes. **Live 2026-12-29**: the user approved; 335 notes marked, re-check shows 0 notes with a dead link. Restore points: `collection.anki2.pre-link-marking` and `collection.anki2.pre-dead-links-20261229-165909`. Review log, cards and all other fields identical.
+
 Notes: a clue anchor whose URL is not in the Links field (one card, hand-repaired with an embedded image) is unlinked but gets no marker or tag. Two notes carry malformed URLs (`ttp://…`, `http:www…`) that are broken as written; they are not touched. Neither `smart_prep.py` nor `verify_refresh.py snapshot` needs anything from this: take a fresh snapshot before the next refresh, since `compare` would report the marked clues and Links as changed.
 
 ---
@@ -584,6 +587,8 @@ Notes: a clue anchor whose URL is not in the Links field (one card, hand-repaire
 ## Study Queue Ordering
 
 > **Status: live since 2026-12-29**: 420,488 card rows changed position; review log, notes, ease and all other fields identical before and after. Restore point: `collection.anki2.pre-new-card-order-20261229-160219`. It reaches other devices with the next AnkiWeb **upload**.
+
+> **Replaced 2026-12-30** by the order in _Predictive Study Priority_, which is live (restore point `collection.anki2.pre-predictive-order-20261230-202526`). The rest of this section describes the 2026-12-29 order.
 
 `new_card_order.py` sets the order of new cards, and nothing else. `study_optimizer.py` sets ease and `perf:` tags, and no longer touches order.
 
@@ -666,26 +671,169 @@ tag:subcat:U_S_Presidents              → 46.4% accuracy, worst measured
 
 ---
 
-## Study Performance (measured 2026-07-28)
+## Study Performance (measured 2026-12-30)
 
-From 6,037 reviews across 2,108 cards. Accuracy is Bayesian-blended (prior 70% @ 5 reviews) so thin categories are not over-read.
+7,203 reviews of 2,684 Jeopardy cards, read from a copy of the collection after that day's sync.
 
-**Weakest subjects, weighted by share of recent-game clue volume:**
+**Knew** = the first rating of the card was *Easy*. The user confirmed this reading of the buttons on 2026-12-30, and the data agrees: cards first rated Easy passed 89% of the time about 144 days later, cards first rated Again / Hard / Good passed 65% / 78% / 75% only 9–14 days later. **Review pass** = share of later review-queue answers that were not Again. Overall: knew 47%, review pass 64%. A topic is **weak** or **strong** when the 90% interval of "knew" excludes 47%. Cards from one game's category are not independent and cards were not drawn at random, so the intervals are narrower than the truth. **2020+ share** = share of the deck's 88,603 clues since 2020.
 
-| Subject             | Accuracy  | Share of 2020+ clues |
-| ------------------- | --------- | -------------------- |
-| Wordplay & Language | 82.9%     | **22.0%**            |
-| Literature          | **70.5%** | 8.6%                 |
-| Film & TV           | **72.4%** | 7.8%                 |
-| History             | 76.1%     | 8.2%                 |
-| Music               | 75.4%     | 6.0%                 |
-| Science             | 86.6%     | 5.5%                 |
+### By subject
 
-**The dominant pattern is people-based recall.** The worst sub-categories cluster hard: U.S. Presidents 46.4%, Americans 47.7%, Politicians 40.9%, People 50.0%, European Royalty 55.0%, American Women 54.2%, Historical Figures 58.7%, Biblical Characters 53.1%. Naming _who did a thing_ is the weak spot, not the thing itself.
+| Subject | Knew (first views) | Review pass (answers) | 2020+ share | Verdict |
+| --- | --- | --- | --- | --- |
+| Literature | 31% (231) | 56% (175) | 9.0% | weak |
+| Film & TV | 35% (172) | 50% (169) | 8.7% | weak |
+| Religion & Mythology | 35% (63) | 59% (58) | 2.1% | weak |
+| Politics & Government | 37% (84) | 63% (51) | 2.4% | weak |
+| People | 40% (87) | 53% (73) | 2.9% | middling |
+| Pop Culture | 43% (101) | 74% (98) | 4.3% | middling |
+| Music | 43% (162) | 57% (126) | 6.7% | middling |
+| Wordplay & Language | 48% (459) | 66% (393) | 25.2% | middling |
+| History | 49% (389) | 62% (181) | 8.2% | middling |
+| Art | 51% (82) | 68% (60) | 2.3% | middling |
+| Sports | 50% (72) | 68% (62) | 2.4% | middling |
+| Business | 49% (59) | 66% (50) | 1.9% | too few |
+| Other | 52% (58) | 62% (45) | 3.8% | too few |
+| Geography | 56% (420) | 71% (191) | 9.9% | strong |
+| Science | 59% (123) | 70% (80) | 6.2% | strong |
+| Nature & Animals | 61% (54) | 73% (41) | 1.9% | strong |
+| Food & Drink | 76% (68) | 84% (45) | 2.3% | strong |
 
-Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 80.4%) — coast there.
+**Sub-categories** are too thin to use: 1,016 have reviews and 7 have 30 or more first views. Of those, only Literature (24%, 34 views) is weak.
 
-**Scale reality** (pace re-measured 2026-12-29; the July figure of ~78 cards/day no longer holds): about 100 new cards a month since August, so roughly 1,200 a year, or 0.3% of the active deck. Ordering quality matters far more than deck size; the deck will never be "finished".
+### By topic (category-name keywords; a card can be in several)
+
+| Topic | Knew (first views) | Review pass (answers) | 2020+ clues / boards | Unstudied cards / full 5-card groups | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| Shakespeare | 11% (18) | 75% (4) | 268 / 60 | 2,060 / 289 | weak |
+| Bible | 17% (18) | 35% (23) | 495 / 109 | 2,883 / 411 | weak |
+| Poetry | 22% (18) | 71% (14) | 580 / 132 | 2,401 / 325 | weak |
+| Movies | 28% (80) | 39% (95) | 2,846 / 631 | 14,224 / 1,968 | weak |
+| TV | 32% (34) | 46% (35) | 2,240 / 478 | 8,320 / 1,213 | weak |
+| Before & After, rhymes, anagrams | 32% (34) | 54% (35) | 1,430 / 290 | 5,531 / 862 | weak |
+| Novels & authors | 35% (106) | 58% (64) | 4,242 / 1,012 | 16,980 / 2,489 | weak |
+| US states & cities | 58% (144) | 86% (21) | 839 / 185 | 5,577 / 826 | strong |
+| Sports | 61% (36) | 64% (36) | 1,104 / 246 | 6,715 / 852 | strong |
+| Wars & military | 64% (25) | 64% (14) | 532 / 126 | 3,296 / 472 | strong |
+| Food & drink | 81% (37) | 91% (22) | 659 / 136 | 4,559 / 642 | strong |
+
+Too few to judge: Broadway/theater (19 first views), Opera (14), pop songs and bands (38, interval too wide), royalty (13), classical music (10), mythology (5), children's literature (1), US presidents (11; review pass 25% of 16, so probably weak).
+
+**Weak and frequent:** novels & authors, movies, TV, Before & After / rhymes, then poetry, Bible, Shakespeare. **Strong and frequent:** Geography and Science as subjects; US states & cities and sports as topics.
+
+Most repeated category names in the weak areas (2020+ boards; unstudied cards / full groups): BEFORE & AFTER 24 (273 / 48), RHYME TIME 22 (341 / 49), BOOKS & AUTHORS 30 (544 / 67), NONFICTION 25 (466 / 65), LITERATURE 22 (803 / 96), TELEVISION 20 (425 / 45), AUTHORS 18 (499 / 58), TV 18 (186 / 32), POETS & POETRY 12 (367 / 46), THE MOVIES 10 (355 / 42), SHAKESPEARE 5 (396 / 41), THE BIBLE 5 (432 / 51).
+
+### Mixing weak and strong groups (proposed, not built)
+
+**Bible is left out** from the weak rotation (the user, 2026-12-30: no Bible category drills, but the most likely-to-recur Bible answers should still appear; thread J8). The simulation below still includes it. Since 2020 a Bible category came up in 109 of 1,488 games (7%), was 495 of 88,603 clues (0.6%) and was 10 Finals. 2,883 Bible-category cards are unstudied; none have been suspended.
+
+**Recommended:** bring back category groups (one game's category, 3+ unstudied cards), shown as **one weak, one strong, one middling**. The weak slot takes novels & authors, movies, TV, Shakespeare, Bible, poetry and Before & After in turn. Within each slot, groups go by how often their not-yet-studied answers were the response since 2020, and a group with an already-seen answer is skipped. *Strong* = a strong subject or topic above; *weak* (for the other patterns) = a weak subject or topic; *middling* = the rest.
+
+Simulated on the cards after the 388 popular-works picks still at the front. "Covers" = times the new answers were the response in 2020+ clues. "Expected knew" = average subject rate of the cards.
+
+| Order | Cards | Repeats | Covers | Weak / middling / strong | Longest weak run (cards) | Expected knew | Wordplay |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Current (one card per answer) | 300 | 0% | 4,288 | 47 / 18 / 35% | 8 | 43% | 0% |
+| Current | 1,500 | 0% | 13,441 | 48 / 21 / 31% | 34 | 43% | 0% |
+| Groups, not mixed | 300 | 2% | 3,505 | 23 / 31 / 45% | 18 | 50% | 8% |
+| Groups, not mixed | 1,500 | 1% | 11,586 | 29 / 39 / 33% | 30 | 47% | 17% |
+| **Weak, strong, middling, topics in turn** | 300 | 1% | 3,342 | 35 / 31 / 34% | 5 | 48% | 10% |
+| **Weak, strong, middling, topics in turn** | 1,500 | 1% | 11,117 | 35 / 32 / 33% | 5 | 47% | 21% |
+| Weak, strong, strong, topics in turn | 1,500 | 0% | 10,458 | 34 / 1 / 65% | 7 | 51% | 16% |
+
+The recommended mix puts 4 Shakespeare groups in the first 300 cards and 17 in the first 1,500; without topics in turn, at most one Shakespeare group appeared in 1,500. It covers 22% fewer asked answers than the current order over 300 cards (17% over 1,500): the cost of studying whole categories.
+
+**Scale reality** (pace re-measured 2026-12-29): about 100 new cards a month since August, so roughly 1,200 a year, or 0.3% of the active deck. Ordering quality matters far more than deck size.
+
+---
+
+## Predictive Study Priority (measured 2026-12-30, thread J8; live)
+
+> **Status: live since 2026-12-30**: 419,206 card rows changed position, 388 popular-works picks stay first; review log, notes, ease and all other fields identical before and after. Restore point: `collection.anki2.pre-predictive-order-20261230-202526`. It reaches other devices with the next AnkiWeb **upload**. Chosen by the user 2026-12-30: rank answers by a fading count and use mix A. This replaces the weak / strong / middling mix proposed in _Study Performance_. "No hard years like 2020. Requirements are never hard numbers" (the user, 2026-12-30), so nothing below is typed into the code.
+
+### What the script works out on each run
+
+| Value | Where it comes from | On 2026-12-30 |
+| --- | --- | --- |
+| "Now" | the newest clue in the dataset | 2026-07-24 |
+| Fade | the half-life that finds the most clues when every past year is predicted from the years before it | 6 years |
+| Study pace | new cards started in the last year of study | 1,608 |
+| Weak, middling, strong topics | share known at first sight (Easy), pulled toward the average where there are few answers, then split into three equal shares of what gets asked | 16 weak, 10 middling, 17 strong |
+| A whole category | more than half of a full category is still new and playable, and none of its answers has been studied | full = 5 cards |
+| Single answers per block | as many as the category before them | mostly 5 |
+| Bible | never as whole categories; single answers rank like any other, on a Bible clue when most of that answer's clues are Bible ones | no cut-off needed |
+
+Weak topics take turns; strong categories come most likely first. The topic keyword patterns are still a written list (`TOPIC_PATTERNS`), and a joking category name can mislead them ("A Few Good Men" counts as movies).
+
+**Graded on real clues:** rebuilt as of each of the last 6 years and checked against the year that followed, for the user's pace. Against today's order:
+
+| Order | Next month (134 cards) | Next year (1,608 cards) |
+| --- | --- | --- |
+| Fading count, no categories | +1.7% (−5% to +7%) | +2.9% (+1% to +7%) |
+| **As built (mix A)** | −10.9% (−14% to −7%) | −3.6% (−6% to 0%) |
+
+**On the live queue** (after the 388 picks), before and after: longest weak run in the next year 35 and 6 cards; weak / middling / strong 55 / 7 / 38% and 42 / 16 / 41%; Bible cards 21 and 15. Of the 15 Bible answers picked out below, 13 come up in that year; Esther and Methuselah come later. Repeats 0%. The write test on a copy changed only new-card positions and left the file at 309.5 MB.
+
+The rest of this section is the analysis behind the choice. Its fixed spans (300, 1,500, 5,000, half-life 5) are test settings, not rules.
+
+### Backtest
+
+**Question:** what best predicts that an answer is asked again? Each rule ranked the answers on clues before a cut and was graded on the clues of the next 3 years. Six cuts, 24 July of 2008, 2011, 2014, 2017, 2020 and 2023, on `combined_season1-42.tsv` (544,110 clues). "Today's rule" is a count over the last 6.56 years before the cut, as 2020 to July 2026 is now, with ties broken by score.
+
+**Result: today's rule is already close to the best possible.** The best replacement, a *fading count* (every clue counts, but half as much for each 5 years of age), finds about 2–3% more of the later clues among answers not yet studied.
+
+Later clues covered, against today's rule (mean of six cuts):
+
+| Rule | All answers, top 300 / 1,500 / 5,000 | Not yet studied, top 300 / 1,500 / 5,000 |
+| --- | --- | --- |
+| **Fading count, half-life 5 years** | +0.5% / +1.3% / +2.3% | +2.9% / +2.3% / +3.1% |
+| Learned model (boosted trees on 18 signals) | −0.4% / +1.1% / +2.4% | +2.1% / +2.0% / +3.5% |
+| Recent count × distinct years (last 20) | 0.0% / +0.7% / +1.8% | +0.7% / +1.2% / +2.6% |
+| All-time count | −2.4% / −1.5% / 0.0% | −0.9% / −1.9% / +0.3% |
+| Distinct years it appeared in | −4.4% / −2.2% / −1.1% | −4.3% / −2.9% / −1.0% |
+| Frequency score (the badge) | −5.1% / −4.6% / −4.7% | −6.4% / −5.9% / −6.3% |
+| Perfect foresight (upper bound) | +14% / +20% / +25% | +31% / +32% / +38% |
+
+- Among unstudied answers the fading count beat today's rule at all six cuts and all three sizes (+0.4% to +6.0%). Half-lives of 5 and 7 years are level; 2 years and 20 years are worse.
+- **Coming up through the years does matter.** Of answers asked 3 times in the recent window, those with 10+ older clues were asked about 1.5 times in the next 3 years and those with none about 0.7. The gain is small because most of the top answers already have a long history. Counting years alone is worse than counting clues.
+- **Little is left to find.** In simulated futures drawn from the learned model's own rates, perfect foresight still beat that model by 9% / 17% / 19% (all answers) through luck alone, most of the +14% / +20% / +25% above.
+- **Cannot be predicted:** 15% of later clues have an answer never seen before. The top 300 / 1,500 / 5,000 answers cover 7.5% / 20% / 38% of later clues.
+- **Limits:** "asked again" means the same answer, not the same fact. "Columbia" is one answer with several meanings. "Nixon" and "Richard Nixon" are counted apart, and `new_card_order.py` can treat Michael Jackson as a repeat of "(Andrew) Jackson". Counting full names together added about 0% / 1% / 2% to the fading count over 300 / 1,500 / 5,000 answers: optional, not proposed now. "Not yet studied" uses the answers studied by 2026, which is hindsight, equally for every rule.
+
+**What it puts first** (unstudied): Philadelphia, Columbia, Jupiter, Napoleon, Denmark, David, Atlanta, Vienna, Indonesia, Oklahoma. It shares 238 of the first 300 and 1,222 of the first 1,500 answers with today's rule. It moves up England, Africa, coffee, Richard Nixon, Tennessee Williams; it moves down recent hits such as Ted Lasso, Succession, Lizzo, TikTok.
+
+**Weak topics, most likely next** (counting only clues from that topic's categories): novels: Invisible Man, Madame Bovary, A Clockwork Orange, Life of Pi. TV: The Office, Mad Men, Cheers, The Sopranos. Movies: Slumdog Millionaire, Pulp Fiction, Goodfellas. Shakespeare: Iago, The Merchant of Venice, Lady Macbeth. Poetry: Frost, Shelley, Keats. Before & After answers almost never repeat, so those categories train the format, not answers.
+
+### Bible: 15 answers are worth it
+
+Cut-off: an answer qualifies when its *Bible* clues alone make it as likely to return as the 1,500th answer of the unstudied queue (fading count 6.3, about 2.4 asks in 3 years; in the backtest Bible answers and all answers at that level returned at about the same rate). 29 answers qualify and 14 are studied or among the popular-works picks. **The other 15: Noah, David, Ruth, Daniel, Peter, Joseph, Goliath, Jericho, Samson, Jacob, John, John the Baptist, Abraham, Esther, Methuselah.** With the cut-off at the 300th answer 2 are left; at the 5,000th, 46.
+
+The 29 are the response to 22% of the 1,145 Bible clues since 2020 (1.3% of all clues; found by category or clue text, with some false matches). The rest is spread over hundreds of answers, so whole Bible categories pay back poorly.
+
+### Combining it with the weak / strong mix
+
+J7's mix has no place for single high-value answers, so it covers less and drops about half of the 15 Bible answers. **Chosen ("A"):** one weak category, 5 single answers, one strong category, 5 single answers. Singles come from the top of the fading count and take turns strong / middling / weak; Bible answers appear only as singles, on a Bible clue where most of their clues are Bible ones. Weak categories rotate over novels, movies, TV, Shakespeare, poetry, Before & After. Categories with a studied answer, or with fewer than 3 cards left after dropping dead or unchecked media, are skipped.
+
+"Later clues" = the same rule run at the 2014, 2017, 2020 and 2023 cuts and graded on the next 3 years, against today's order. The other columns are the live queue after the 388 picks. Runs count cards.
+
+| Order | Cards | Later clues | Weak / middling / strong | Longest weak run | Expected knew | Of the 15 Bible answers |
+| --- | --- | --- | --- | --- | --- | --- |
+| Today (singles) | 300 | 0% | 51 / 15 / 34% | 8 | 43% | 8 |
+| Today (singles) | 1,500 | 0% | 49 / 20 / 31% | 26 | 43% | 15 |
+| Fading count (singles) | 300 | +3.0% | 45 / 21 / 34% | 7 | 44% | 9 |
+| Fading count (singles) | 1,500 | +1.8% | 48 / 22 / 30% | 9 | 43% | 15 |
+| Singles, weak / strong / middling in turn | 300 | +1.8% | 33 / 33 / 33% | 1 | 45% | 7 |
+| Singles, weak / strong / middling in turn | 1,500 | +0.6% | 33 / 33 / 33% | 1 | 45% | 14 |
+| J7 mix (whole categories, no Bible) | 300 | −20.5% | 36 / 31 / 33% | 5 | 48% | 4 |
+| J7 mix (whole categories, no Bible) | 1,500 | −17.5% | 35 / 32 / 33% | 5 | 47% | 7 |
+| **A: weak, 5 singles, strong, 5 singles** | 300 | −6.4% | 40 / 22 / 38% | 6 | 46% | 6 |
+| **A: weak, 5 singles, strong, 5 singles** | 1,500 | −4.0% | 40 / 22 / 38% | 6 | 46% | 13 |
+| Weak, strong, 5 singles | 300 | −10.2% | 40 / 15 / 45% | 5 | 47% | 4 |
+| Weak, strong, 5 singles | 1,500 | −7.7% | 40 / 15 / 45% | 5 | 48% | 13 |
+
+Unseen Shakespeare categories ran out at about card 1,350–1,430 in two of the backtests; the rotation then moves on. It did not happen on the live queue.
+
+Scratch scripts: `threads/J8/scripts/` (git-ignored).
 
 ---
 
@@ -712,6 +860,8 @@ Geography is the clear strength (Cities 94.2%, Countries 87.5%, Rivers & Lakes 8
   - Implementation: `compute_stake_multiplier()` reads fields 3 (Round), 7 (Value), 8 (Daily Double) in `smart_prep.py` and multiplies `recency_weight(year)` during frequency accumulation.
 
 ### Next up (highest value first)
+
+- [ ] **The score's year tables stop at 2026** — found 2026-12-30 (J8), not fixed because it changes scores. `RECENCY_WEIGHTS`, `LIVENESS_WEIGHTS` and `CARD_AGE_WEIGHTS` in `jeopardy_consts.py` list years up to 2026. A 2027 clue gets recency weight 0.0, and an answer last seen in 2027 is treated as retired (0.15). The first import with 2027 clues would push the newest material to the bottom. Replace the tables, and the era and archive years, with values counted back from the newest clue; quantify the tier changes first. `popular_works.json` also ranks names by a fixed "since 2015".
 
 - [x] **Populate `secondary_subject`** — fixed 2026-07-28: the bug was in `consolidate_taxonomy.py` dropping the field on every write, not the classifier prompt (see above). 2,642 categories / 15,020 cards now carry it and get `subcat2:` tags. Re-scoring changed 0 cards' `freq:` tier, though — the `max(subject_score, secondary_subject_score)` formula can't move a card whose primary subject (Wordplay & Language) is already the largest bucket in the taxonomy. Making the ranking actually respond to this would need a different formula (percentile-based comparison instead of raw recency-weighted sums) — not done here.
 

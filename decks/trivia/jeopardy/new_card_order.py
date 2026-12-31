@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Order new cards so each one is a new answer, most-asked answers first.
+"""Order new cards: likely answers first, weak and strong topics mixed.
 
-The queue is built in rounds. The first round holds one card for every answer not
-yet studied, ranked by how often that answer was the response since
-`ASKED_SINCE_YEAR`. The next round holds a second card for each answer, and so on; an
-answer already studied starts one round later. For each answer the direct clues come
-before wordplay, clues with a dead or unchecked picture come last, and the rest
-follow score and personal weakness.
+Answers are ranked by a fading count: every clue that asked for the answer counts,
+and older clues count less. How fast they fade is the rate that would have predicted
+past years best. The queue then repeats one weak category, single answers, one strong
+category, single answers. Weak and strong come from the user's own first answers.
+Cards left over follow in rounds of one card per answer.
+
+Every date, span and cut-off is worked out from the clues and the review log on each
+run; see `jeopardy_mix_helpers.py`.
 
 Cards that `popular_works.py` put at the front stay there, in the same positions.
 Only `due`, `mod` and `usn` of new cards change, plus `col.mod`; card ease never does.
@@ -17,6 +19,7 @@ Usage:
 """
 
 import argparse
+import html
 import logging
 import sqlite3
 from collections import Counter, defaultdict
@@ -26,7 +29,13 @@ from typing import Final, NamedTuple
 
 from decks.trivia.jeopardy.jeopardy_consts import (
     FIELD_ANSWER,
+    FIELD_AIR_DATE,
+    FIELD_CATEGORY,
+    FIELD_ROUND,
+    RATING_EASY,
     TSV_AIR_DATE,
+    TSV_ANSWER,
+    TSV_CATEGORY,
     TSV_QUESTION,
 )
 from decks.trivia.jeopardy.jeopardy_db_helpers import (
@@ -34,6 +43,28 @@ from decks.trivia.jeopardy.jeopardy_db_helpers import (
     normalize_answer,
     require_anki_closed,
     strip_html_media,
+)
+from decks.trivia.jeopardy.jeopardy_mix_helpers import (
+    DAYS_PER_YEAR,
+    MONTHS_PER_YEAR,
+    STRENGTHS,
+    Asked,
+    MixCard,
+    MixPlan,
+    Strength,
+    TopicRecord,
+    air_day,
+    best_half_life,
+    cards_per_year,
+    faded_counts,
+    is_bible,
+    known_rates,
+    longest_run,
+    main_topic,
+    mix_cards,
+    split_strengths,
+    topic_labels,
+    whole_categories,
 )
 from decks.trivia.jeopardy.popular_works import (
     Card,
@@ -61,9 +92,7 @@ from decks.trivia.jeopardy.update_collection import read_tsv
 logger = logging.getLogger(__name__)
 
 TSV_PATH: Final[Path] = Path(__file__).parent / "data" / "combined_season1-42.tsv"
-ASKED_SINCE_YEAR: Final[int] = 2020  # chosen by the user, 2026-12-29
 _REPORT_CARDS: Final[int] = 40
-_REPORT_SPANS: Final[tuple[int, ...]] = (300, 1500)
 _WORDPLAY_SUBJECT: Final[str] = "Wordplay_Language"
 
 
@@ -71,12 +100,17 @@ class QueueCard(NamedTuple):
     """A new card with everything its place in the queue depends on."""
 
     card: Card
-    asked: int  # times its answer was the response since ASKED_SINCE_YEAR
+    answer: str  # normalized
+    keys: frozenset[str]  # every comparable spelling of the answer
+    asked: float  # faded count of its answer
     priority: float
     tier: str
     subject: str
     indirect: bool  # wordplay
     broken: bool  # relies on a picture or clip not known to work
+    topic: str  # the topic that decides its strength
+    bible: bool
+    group: tuple[str, str, str]  # air date, round, category
 
 
 class OrderResult(NamedTuple):
@@ -86,15 +120,111 @@ class OrderResult(NamedTuple):
     rest: list[QueueCard]
 
 
-def count_asked(tsv_path: Path, since_year: int) -> Counter[str]:
-    """Times each normalized answer was the response from `since_year` on."""
-    asked: Counter[str] = Counter()
-    for row in read_tsv(tsv_path):
-        if int(row[TSV_AIR_DATE][:4]) >= since_year:
-            asked[normalize_answer(row[TSV_QUESTION])] += 1
+class Evidence(NamedTuple):
+    """What the data says: how fast clues fade, the pace, and the topics."""
+
+    likely: dict[str, float]  # faded count per answer
+    bible_answers: frozenset[str]  # answers asked about mostly in Bible clues
+    half_life: int
+    tried: dict[int, int]  # later clues found per half-life tried
+    pace: int  # new cards started in the last year
+    rates: dict[str, float]  # share of first answers known, per topic
+    records: dict[str, TopicRecord]
+    strengths: dict[str, Strength]
+    full_size: int  # cards in a full category
+
+
+def read_asked(tsv_path: Path) -> list[Asked]:
+    """Every clue of the dataset as (day, normalized answer, about the Bible)."""
+    asked = [
+        Asked(air_day(row[TSV_AIR_DATE]), answer, is_bible(row[TSV_CATEGORY], clue))
+        for row in read_tsv(tsv_path)
+        if (answer := normalize_answer(row[TSV_QUESTION]))
+        and (clue := row[TSV_ANSWER]) is not None
+    ]
     if not asked:
-        raise ValueError(f"No clues since {since_year} in {tsv_path}")
+        raise ValueError(f"No usable clues in {tsv_path}")
     return asked
+
+
+def load_first_answers(
+    conn: sqlite3.Connection, did: int
+) -> dict[int, tuple[int, int]]:
+    """When each card of the deck was first answered (ms), and with which button."""
+    return {
+        cid: (moment, ease)
+        for cid, moment, ease in conn.execute(
+            "SELECT r.cid, MIN(r.id), r.ease FROM revlog r JOIN cards c ON c.id = r.cid "
+            "WHERE c.did = ? AND r.ease > 0 GROUP BY r.cid",
+            (did,),
+        )
+    }
+
+
+def load_groups(conn: sqlite3.Connection, did: int) -> dict[int, tuple[str, str, str]]:
+    """Air date, round and category of every card of the deck."""
+    groups: dict[int, tuple[str, str, str]] = {}
+    for card_id, flds in conn.execute(
+        "SELECT c.id, n.flds FROM cards c JOIN notes n ON n.id = c.nid WHERE c.did = ?",
+        (did,),
+    ):
+        f = flds.split("\x1f")
+        groups[card_id] = (
+            f[FIELD_AIR_DATE].strip(),
+            f[FIELD_ROUND].strip(),
+            html.unescape(f[FIELD_CATEGORY]).strip(),
+        )
+    return groups
+
+
+def gather_evidence(
+    conn: sqlite3.Connection,
+    did: int,
+    asked: Sequence[Asked],
+    records: Mapping[int, CardRecord],
+    groups: Mapping[int, tuple[str, str, str]],
+) -> Evidence:
+    """Work out every weight and cut-off from the clues and the review log."""
+    studied = {cid for cid, record in records.items() if is_studied(record)}
+    known = load_answer_keys(conn, studied)
+    first = load_first_answers(conn, did)
+    pace = cards_per_year([moment for moment, _ in first.values()])
+    skip = {clue.answer for clue in asked if clue.answer in known}
+    half_life, tried = best_half_life(asked, pace, skip)
+    today = max(clue.day for clue in asked)
+    likely = faded_counts(asked, half_life, today)
+    bible = faded_counts((clue for clue in asked if clue.bible), half_life, today)
+
+    labels = {
+        cid: topic_labels(group[2], records[cid]["subject"])
+        for cid, group in groups.items()
+        if cid in records
+    }
+    knew: Counter[str] = Counter()
+    seen: Counter[str] = Counter()
+    for cid, (_, button) in first.items():
+        for label in labels[cid]:
+            seen[label] += 1
+            knew[label] += button == RATING_EASY
+    topics = {label for found in labels.values() for label in found}
+    topic_records = {t: TopicRecord(knew[t], seen[t]) for t in sorted(topics)}
+    rates = known_rates(topic_records)
+    volume: dict[str, float] = defaultdict(float)
+    for cid, found in labels.items():
+        years = (today - air_day(groups[cid][0])) / DAYS_PER_YEAR
+        volume[main_topic(found, rates)] += 2 ** (-years / half_life)
+    full_size = Counter(Counter(groups.values()).values()).most_common(1)[0][0]
+    return Evidence(
+        likely=likely,
+        bible_answers=frozenset(a for a, n in bible.items() if n * 2 > likely[a]),
+        half_life=half_life,
+        tried=tried,
+        pace=pace,
+        rates=rates,
+        records=topic_records,
+        strengths=split_strengths(rates, volume),
+        full_size=full_size,
+    )
 
 
 def is_studied(record: CardRecord) -> bool:
@@ -115,8 +245,28 @@ def leading_picks(queue: Sequence[QueueCard], names: Sequence[Name]) -> int:
     return len(queue)
 
 
+def best_card_key(
+    item: QueueCard, bible_answers: frozenset[str]
+) -> tuple[bool, bool, bool, float, int]:
+    """Sort key that puts an answer's best card first.
+
+    Working media, then a Bible clue for a Bible answer, then direct clues, then
+    score with the weak-area boost.
+    """
+    wrong_sense = item.answer in bible_answers and not item.bible
+    return (
+        item.broken,
+        wrong_sense,
+        item.indirect,
+        -item.priority,
+        item.card.card_id,
+    )
+
+
 def order_by_rounds(
-    cards: Iterable[QueueCard], studied_keys: frozenset[str]
+    cards: Iterable[QueueCard],
+    studied_keys: frozenset[str],
+    bible_answers: frozenset[str],
 ) -> list[QueueCard]:
     """Order cards in rounds of one card per answer, most-asked answers first.
 
@@ -125,9 +275,9 @@ def order_by_rounds(
     """
     by_answer: dict[str, list[QueueCard]] = defaultdict(list)
     for item in cards:
-        by_answer[normalize_answer(item.card.answer)].append(item)
+        by_answer[item.answer].append(item)
     for same in by_answer.values():
-        same.sort(key=lambda q: (q.broken, q.indirect, -q.priority, q.card.card_id))
+        same.sort(key=lambda q: best_card_key(q, bible_answers))
     ranked = sorted(
         by_answer.values(),
         key=lambda same: (-same[0].asked, -same[0].priority, same[0].card.card_id),
@@ -135,7 +285,7 @@ def order_by_rounds(
     used = set(studied_keys)
     rounds: dict[int, list[QueueCard]] = defaultdict(list)
     for same in ranked:
-        keys = set[str]().union(*(answer_keys(q.card.answer) for q in same))
+        keys = set[str]().union(*(q.keys for q in same))
         first_round = 1 if keys & used else 0
         used |= keys
         for turn, item in enumerate(same):
@@ -144,32 +294,81 @@ def order_by_rounds(
 
 
 def build_queue(
-    conn: sqlite3.Connection, did: int, asked: Mapping[str, int]
-) -> tuple[list[QueueCard], frozenset[str]]:
-    """Load the current new-card queue and the answer keys already studied."""
-    records = load_card_stats(conn)
-    merge_revlog(records, load_revlog(conn))
+    conn: sqlite3.Connection,
+    did: int,
+    records: dict[int, CardRecord],
+    groups: Mapping[int, tuple[str, str, str]],
+    evidence: Evidence,
+) -> list[QueueCard]:
+    """The current new-card queue, with what each card's place depends on."""
     subcat_stats, _ = compute_category_stats(records)
     alive = load_alive_links()
     queue: list[QueueCard] = []
     for card in sorted(load_unstudied(conn, did), key=lambda c: c.due):
         record = records[card.card_id]
+        group = groups[card.card_id]
+        answer = normalize_answer(card.answer)
         accuracy = subcat_stats[record["subcat"] or "Unknown"]["blended_accuracy"]
         queue.append(
             QueueCard(
                 card=card,
-                asked=asked.get(normalize_answer(card.answer), 0),
+                answer=answer,
+                keys=frozenset(answer_keys(card.answer)),
+                asked=evidence.likely.get(answer, 0.0),
                 priority=study_priority(card.score, accuracy),
                 tier=record["freq_tier"],
                 subject=record["subject"],
                 indirect=is_wordplay(card),
                 broken=needs_missing_media(card, alive),
+                topic=main_topic(
+                    topic_labels(group[2], record["subject"]), evidence.rates
+                ),
+                bible=is_bible(group[2], card.clue),
+                group=group,
             )
         )
     if not queue:
         raise ValueError("The deck holds no unstudied cards; nothing to order")
-    studied = {cid for cid, record in records.items() if is_studied(record)}
-    return queue, load_answer_keys(conn, studied)
+    return queue
+
+
+def order_by_mix(
+    cards: Sequence[QueueCard], known: frozenset[str], evidence: Evidence
+) -> tuple[list[QueueCard], MixPlan]:
+    """Mix whole categories and single answers; leftovers follow in rounds."""
+    by_answer: dict[str, list[QueueCard]] = defaultdict(list)
+    for item in cards:
+        by_answer[item.answer].append(item)
+    best = [
+        min(same, key=lambda q: best_card_key(q, evidence.bible_answers))
+        for same in by_answer.values()
+    ]
+    best.sort(key=lambda q: (-q.asked, -q.priority, q.card.card_id))
+    facts = {item.card.card_id: to_mix_card(item) for item in cards}
+    plan = mix_cards(
+        [facts[item.card.card_id] for item in best],
+        whole_categories(facts.values(), evidence.full_size, evidence.likely, known),
+        evidence.strengths,
+        known,
+    )
+    by_id = {item.card.card_id: item for item in cards}
+    placed = [by_id.pop(card_id) for card_id, _ in plan.cards]
+    used = known.union(*(q.keys for q in placed))
+    return placed + order_by_rounds(by_id.values(), used, evidence.bible_answers), plan
+
+
+def to_mix_card(item: QueueCard) -> MixCard:
+    """The part of a queue card the mix looks at."""
+    return MixCard(
+        card_id=item.card.card_id,
+        answer=item.answer,
+        keys=item.keys,
+        group=item.group,
+        topic=item.topic,
+        bible=item.bible,
+        broken=item.broken,
+        due=item.card.due,
+    )
 
 
 def load_answer_keys(conn: sqlite3.Connection, card_ids: set[int]) -> frozenset[str]:
@@ -201,87 +400,128 @@ def assign_positions(
     return {cid: last_front + place for place, cid in enumerate(ordered, 1)}
 
 
-def describe_span(label: str, cards: Sequence[QueueCard], known: frozenset[str]) -> str:
-    """One Markdown table row: repeats, tiers, wordplay and coverage of a span."""
+def describe_span(
+    label: str,
+    cards: Sequence[QueueCard],
+    known: frozenset[str],
+    slots: Mapping[int, Strength],
+    strengths: Mapping[str, Strength],
+) -> str:
+    """One Markdown table row: repeats, likely asks, balance and Bible answers."""
     used = set(known)
-    repeats = covered = 0
+    repeats = 0
+    likely = 0.0
     for item in cards:
-        keys = answer_keys(item.card.answer)
+        keys = item.keys
         if keys & used:
             repeats += 1
         else:
-            covered += item.asked
+            likely += item.asked
         used |= keys
-    tiers = Counter(item.tier for item in cards)
-    wordplay = sum(q.indirect or q.subject == _WORDPLAY_SUBJECT for q in cards)
-    subjects = Counter(item.subject for item in cards).most_common(5)
+    sequence = [slots.get(q.card.card_id, strengths[q.topic]) for q in cards]
+    share = Counter(sequence)
     size = len(cards)
-    mix = ", ".join(f"{name} {count / size:.0%}" for name, count in subjects)
+    balance = " / ".join(f"{share[s] / size:.0%}" for s in STRENGTHS)
+    wordplay = sum(q.indirect or q.subject == _WORDPLAY_SUBJECT for q in cards)
     return (
-        f"| {label} | {repeats / size:.0%} | {tiers['high'] / size:.0%} "
-        f"| {(tiers['low'] + tiers['rare']) / size:.0%} | {wordplay / size:.0%} "
-        f"| {covered:,} | {mix} |"
+        f"| {label} | {size:,} | {repeats / size:.0%} | {likely:,.0f} | {balance} "
+        f"| {longest_run(sequence, Strength.WEAK)} | {wordplay / size:.0%} "
+        f"| {sum(q.bible for q in cards)} |"
     )
+
+
+def describe_evidence(evidence: Evidence, plan: MixPlan) -> list[str]:
+    """Markdown lines: the values worked out from the data on this run."""
+    tried = ", ".join(f"{y} years {n:,}" for y, n in evidence.tried.items())
+    out = [
+        "## Worked out from the data",
+        "",
+        f"- A clue counts half after **{evidence.half_life} years**. Later clues each "
+        f"fade would have found, predicting every past year: {tried}.",
+        f"- Study pace: **{evidence.pace:,}** new cards in the last year of study.",
+        f"- A full category has {evidence.full_size} cards; it is shown whole when "
+        "more than half are still new and playable.",
+        "",
+        "| Topic | Knew at first sight | Adjusted | Strength | Whole categories |",
+        "|---|---|---|---|---|",
+    ]
+    for topic in sorted(evidence.strengths, key=lambda t: evidence.rates[t]):
+        record = evidence.records[topic]
+        out.append(
+            f"| {topic} | {record.knew} of {record.seen} | {evidence.rates[topic]:.0%} "
+            f"| {evidence.strengths[topic]} | {plan.categories[topic]:,} |"
+        )
+    return out
 
 
 def build_report(
     before: Sequence[QueueCard],
     result: OrderResult,
-    studied_keys: frozenset[str],
+    known: frozenset[str],
+    evidence: Evidence,
+    plan: MixPlan,
     outcome: str,
 ) -> str:
     """Markdown report: the outcome, before/after figures and the first cards."""
-    known = studied_keys.union(*(answer_keys(q.card.answer) for q in result.front))
+    slots = dict(plan.cards)
     out = [
         "# New-card order",
         "",
         outcome,
         "",
         f"Figures are for the cards after the {len(result.front)} popular-works picks. "
-        f"Covers: times the new answers were the response since {ASKED_SINCE_YEAR}.",
+        "Likely asks: faded count of the new answers.",
         "",
-        "| Span | Repeats | High tier | Low or rare | Wordplay | Covers | Subjects |",
-        "|---|---|---|---|---|---|---|",
+        "| Span | Cards | Repeats | Likely asks | Weak / middling / strong "
+        "| Longest weak run | Wordplay | Bible |",
+        "|---|---|---|---|---|---|---|---|",
     ]
-    for size in _REPORT_SPANS:
-        for label, cards in (
-            ("before", before[len(result.front) :]),
-            ("after", result.rest),
+    month = max(evidence.pace // MONTHS_PER_YEAR, 1)
+    for span, size in (("next month", month), ("next year", evidence.pace)):
+        for label, cards, places in (
+            ("before", before[len(result.front) :], {}),
+            ("after", result.rest, slots),
         ):
-            out.append(describe_span(f"next {size}, {label}", cards[:size], known))
-
-    def lines(cards: Sequence[QueueCard]) -> list[str]:
-        return [
-            f"{place}. [{q.card.category}, {q.card.air_date[:4]}, score {q.card.score}, "
-            f"asked {q.asked}] {q.card.clue} -> **{q.card.answer}**"
-            for place, q in enumerate(cards[:_REPORT_CARDS], 1)
-        ]
-
-    out += ["", f"## First {_REPORT_CARDS} cards of the queue", ""]
-    out += lines([*result.front, *result.rest])
+            out.append(
+                describe_span(
+                    f"{span}, {label}", cards[:size], known, places, evidence.strengths
+                )
+            )
+    out += ["", *describe_evidence(evidence, plan)]
     out += ["", f"## First {_REPORT_CARDS} cards after the picks", ""]
-    out += lines(result.rest)
+    out += [
+        f"{place}. ({slots.get(q.card.card_id, 'later')}) [{q.card.category}, "
+        f"{q.card.air_date[:4]}, likely {q.asked:.1f}] {q.card.clue} "
+        f"-> **{q.card.answer}**"
+        for place, q in enumerate(result.rest[:_REPORT_CARDS], 1)
+    ]
     return "\n".join(out) + "\n"
 
 
 def run(db_path: Path, tsv_path: Path, dry_run: bool, report: Path | None) -> None:
     """Order the new cards and (unless `dry_run`) write their positions."""
     require_anki_closed(db_path)
-    asked = count_asked(tsv_path, ASKED_SINCE_YEAR)
+    asked = read_asked(tsv_path)
     conn = connect_anki(db_path)
     try:
         if dry_run:
             conn.execute("PRAGMA query_only = ON")
         did = deck_id(conn)
-        queue, studied_keys = build_queue(conn, did, asked)
+        records = load_card_stats(conn)
+        merge_revlog(records, load_revlog(conn))
+        groups = load_groups(conn, did)
+        evidence = gather_evidence(conn, did, asked, records, groups)
+        queue = build_queue(conn, did, records, groups, evidence)
         picks = leading_picks(queue, load_names())
         if picks == 0:
             logger.warning(
                 "No popular-works picks at the front; run popular_works.py after this."
             )
         front, others = queue[:picks], queue[picks:]
-        known = studied_keys.union(*(answer_keys(q.card.answer) for q in front))
-        result = OrderResult(front, order_by_rounds(others, known))
+        studied = {cid for cid, record in records.items() if is_studied(record)}
+        known = load_answer_keys(conn, studied).union(*(q.keys for q in front))
+        ordered, plan = order_by_mix(others, known, evidence)
+        result = OrderResult(front, ordered)
         positions = assign_positions(conn, did, result)
         if dry_run:
             outcome = (
@@ -302,7 +542,8 @@ def run(db_path: Path, tsv_path: Path, dry_run: bool, report: Path | None) -> No
     logger.info(outcome)
     if report:
         report.write_text(
-            build_report(queue, result, studied_keys, outcome), encoding="utf-8"
+            build_report(queue, result, known, evidence, plan, outcome),
+            encoding="utf-8",
         )
         logger.info("Report written to %s", report)
 
